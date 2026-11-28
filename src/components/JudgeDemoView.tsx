@@ -253,10 +253,10 @@ export const JudgeDemoView: React.FC<JudgeDemoViewProps> = ({
                 <AshaIcon size="md" />
                 <div className="min-w-0">
                   <div className="text-sm font-semibold text-[#111827] truncate">
-                    Asha Rao’s Friday Payment Bench
+                    Asha Rao
                   </div>
                   <div className="text-xs text-slate-500 truncate">
-                    Kaveri Cartons & Packaging, Bengaluru · Live Gemini Extraction + Company Books Checks
+                    Kaveri Cartons &amp; Packaging, Bengaluru
                   </div>
                 </div>
               </div>
@@ -266,38 +266,21 @@ export const JudgeDemoView: React.FC<JudgeDemoViewProps> = ({
                   style={{ textWrap: 'balance' }}
                   className="text-2xl sm:text-3xl font-bold tracking-tight text-[#111827]"
                 >
-                  Which of these two ₹23,600 invoices should Asha pay on Friday?
+                  Kaveri Cartons &amp; Packaging, Bengaluru – a Case Study.
                 </h1>
-                <p className="text-sm sm:text-base font-medium text-[#111827] leading-relaxed max-w-2xl">
-                  {PLAIN_LANGUAGE_ROLE_SUMMARY}
-                </p>
-                <p className="text-xs sm:text-sm text-slate-600 leading-relaxed max-w-2xl">
-                  Start with one ₹23,600 invoice below, run all five scenarios live, or upload your own PDF or photo to see the extracted invoice fields beside Kaveri’s company records.
+                <p className="text-sm sm:text-base text-slate-600 leading-relaxed max-w-2xl">
+                  See how Asha reviews five realistic Friday supplier invoices against Kaveri’s POs, warehouse GRNs, bank records, and past payments. Run all five scenarios live below or test “what-if” book changes to watch verdicts update instantly.
                 </p>
               </div>
             </div>
 
             {/* Primary & Helper Controls (>= 44px touch hitboxes) */}
             <div className="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-2.5">
-              <button
-                type="button"
-                disabled={isBusy}
-                onClick={() => onRunSingleInPaymentReview('mp-041')}
-                className="min-h-[44px] inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-[#4338CA] rounded-xl hover:bg-[#3730A3] disabled:opacity-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                {isInvestigatingSingle ? (
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                ) : (
-                  <FileSearch className="w-4 h-4" />
-                )}
-                Review a ₹23,600 invoice
-              </button>
-
               {batchState.running ? (
                 <button
                   type="button"
                   onClick={onStopBatchRun}
-                  className="min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-white bg-[#DC2626] rounded-xl hover:bg-red-700 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  className="min-h-[44px] inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-[#DC2626] rounded-xl hover:bg-red-700 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   <Square className="w-4 h-4" />
                   Stop batch ({batchState.completedCount}/{batchState.totalCount})
@@ -307,22 +290,12 @@ export const JudgeDemoView: React.FC<JudgeDemoViewProps> = ({
                   type="button"
                   disabled={isBusy}
                   onClick={onRunAllFiveLive}
-                  className="min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium text-[#111827] bg-white border border-slate-300 rounded-xl hover:bg-slate-50 disabled:opacity-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  className="min-h-[44px] inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-[#4338CA] rounded-xl hover:bg-[#3730A3] disabled:opacity-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                 >
-                  <Play className="w-4 h-4 text-[#4338CA]" />
+                  <Play className="w-4 h-4" />
                   Run all 5 live
                 </button>
               )}
-
-              <button
-                type="button"
-                disabled={isBusy}
-                onClick={onTriggerUploadPicker}
-                className="min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium text-[#111827] bg-white border border-slate-300 rounded-xl hover:bg-slate-50 disabled:opacity-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                <Upload className="w-4 h-4 text-[#4338CA]" />
-                Upload custom invoice
-              </button>
 
               <button
                 type="button"

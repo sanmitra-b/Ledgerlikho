@@ -97,6 +97,39 @@ const TEAM_ONBOARDING_STEPS = [
   },
 ];
 
+const GOOGLE_PRODUCTS_USED = [
+  {
+    stage: 'Build',
+    product: 'Google AI Studio',
+    role: 'Early prototype, prompt and schema work',
+  },
+  {
+    stage: 'Read',
+    product: 'Gemini API (Gemini 4 Hydrogen)',
+    role: 'Invoice PDF or image to structured JSON',
+  },
+  {
+    stage: 'Sign in',
+    product: 'Google Identity Services',
+    role: 'Invite-only company sign-in, token verified on the server',
+  },
+  {
+    stage: 'Store',
+    product: 'Cloud SQL for PostgreSQL, Cloud Storage',
+    role: 'Books and audit history; original invoice files',
+  },
+  {
+    stage: 'Protect',
+    product: 'Secret Manager, Cloud IAM',
+    role: 'No keys in code; narrowly scoped service account',
+  },
+  {
+    stage: 'Ship',
+    product: 'Cloud Build, Artifact Registry, Cloud Run',
+    role: 'Container build and hosting in Mumbai (asia-south1)',
+  },
+];
+
 const MODEL_BENCHMARK_ROWS = [
   {
     invoice: 'MP-041',
@@ -179,15 +212,17 @@ export const AboutView: React.FC<AboutViewProps> = ({ onNavigateTab }) => {
               </div>
             </div>
             <h2 className="text-2xl sm:text-3xl font-bold text-[#111827] tracking-tight">
-              How AI reading stays cleanly separated from accounting truth
+              Verify Every Supplier Invoice Before Money Leaves Your Bank.
             </h2>
             <p className="text-sm sm:text-base text-slate-600 leading-relaxed">
-              LedgerLikho answers{' '}
-              <span className="font-medium text-[#111827]">
-                “Should we include this invoice in Friday’s payment batch?”
-              </span>{' '}
-              by letting Google’s Frontier Models read incoming supplier documents while deterministic integer-paise rules check your real company books.
+              LedgerLikho reads incoming supplier invoices with AI and verifies them against your POs, warehouse GRNs, past payments, and trusted bank records in exact rupee—catching duplicate payouts, bank swaps, and overbilling before Friday’s payment batch goes out.
             </p>
+            <div className="pt-1">
+              <div className="rounded-xl border border-[#C7D2FE]/80 bg-[#EEF2FF]/60 px-3.5 py-2.5 text-xs sm:text-sm text-slate-700 leading-relaxed">
+                <span className="font-semibold text-[#111827]">Stop Costly Payout Leaks:</span>{' '}
+                Automatically catches duplicate deliveries under tweaked invoice numbers, unverified bank-account changes, warehouse-rejected stock, and partial-shipment overbilling.
+              </div>
+            </div>
           </div>
 
           <div className="lg:col-span-5 bg-[#F6F8FB] border-t lg:border-t-0 lg:border-l border-slate-200/80 min-h-[190px] flex items-center justify-center">
@@ -222,7 +257,7 @@ export const AboutView: React.FC<AboutViewProps> = ({ onNavigateTab }) => {
               id="client-workflow-heading"
               className="text-lg sm:text-xl font-bold text-[#111827] tracking-tight"
             >
-              How LedgerLikho protects every payment batch
+              How LedgerLikho works
             </h3>
           </div>
           {onNavigateTab && (
@@ -308,6 +343,43 @@ export const AboutView: React.FC<AboutViewProps> = ({ onNavigateTab }) => {
               ))}
             </div>
           </div>
+        </div>
+      </section>
+
+      {/* Google Cloud & AI Products Used */}
+      <section
+        aria-labelledby="google-stack-heading"
+        className="border border-slate-200/90 rounded-2xl bg-white p-5 sm:p-7 space-y-5"
+      >
+        <div className="space-y-1">
+          <div className="text-xs font-mono font-semibold text-[#4338CA]">
+            Google Cloud &amp; Gemini Stack
+          </div>
+          <h3
+            id="google-stack-heading"
+            className="text-lg sm:text-xl font-bold text-[#111827] tracking-tight"
+          >
+            Google products powering LedgerLikho
+          </h3>
+        </div>
+
+        <div className="space-y-2.5">
+          {GOOGLE_PRODUCTS_USED.map((item) => (
+            <div
+              key={item.stage}
+              className="grid grid-cols-1 sm:grid-cols-12 items-baseline gap-1.5 sm:gap-4 rounded-xl bg-[#F6F8FB] border border-slate-200/80 px-4 py-3"
+            >
+              <div className="sm:col-span-2 text-xs font-mono font-semibold text-[#4338CA]">
+                {item.stage}
+              </div>
+              <div className="sm:col-span-5 text-sm font-bold text-[#111827]">
+                {item.product}
+              </div>
+              <div className="sm:col-span-5 text-xs sm:text-sm text-slate-600 leading-relaxed">
+                {item.role}
+              </div>
+            </div>
+          ))}
         </div>
       </section>
 
@@ -461,11 +533,9 @@ export const AboutView: React.FC<AboutViewProps> = ({ onNavigateTab }) => {
       <div className="grid grid-cols-1 md:grid-cols-2 gap-5 sm:gap-6">
         <section className="border border-slate-200/90 rounded-2xl bg-white p-5 sm:p-6 space-y-2">
           <div className="text-xs font-mono font-semibold text-[#4338CA]">01. Document Reading</div>
-          <h3 className="text-base font-bold text-[#111827]">
-            What Google’s Frontier Models Read (Untrusted External Input)
-          </h3>
+          <h3 className="text-base font-bold text-[#111827]">What AI Reads (Untrusted Input)</h3>
           <p className="text-sm text-slate-600 leading-relaxed">
-            Google’s Frontier Models read uploaded PDF, PNG, or JPEG invoices into structured fields—supplier, invoice number, PO reference, delivery reference(s), item, unit, quantity, prices, tax, total, currency, and remit-to bank details—plus verbatim evidence snippets. Document instructions are treated strictly as untrusted claims and can never self-authorize a bank change or goods acceptance.
+            Reads PDF, PNG, or JPEG invoices into structured fields and evidence snippets. Invoice text is always treated as an untrusted claim—never as proof of a bank change or delivery.
           </p>
         </section>
 
@@ -473,7 +543,7 @@ export const AboutView: React.FC<AboutViewProps> = ({ onNavigateTab }) => {
           <div className="text-xs font-mono font-semibold text-[#4338CA]">02. Ground Truth</div>
           <h3 className="text-base font-bold text-[#111827]">Which Records LedgerLikho Trusts</h3>
           <p className="text-sm text-slate-600 leading-relaxed">
-            LedgerLikho trusts only your recorded company books: the approved supplier master (with masked bank accounts and independent callback contacts), verified bank-change records, buyer purchase orders, buyer warehouse inspection receipts (GRNs), prior posted invoice allocations, standalone payment allocations, and settled bank transfers (UTRs). GST register entries confirm recorded invoice filings only, never physical receipt acceptance.
+            Checks invoices strictly against your own books: approved suppliers, verified bank details, POs, warehouse GRNs, and past UTR payments. Tax filings alone never count as goods received.
           </p>
         </section>
 
@@ -481,17 +551,17 @@ export const AboutView: React.FC<AboutViewProps> = ({ onNavigateTab }) => {
           <div className="text-xs font-mono font-semibold text-[#4338CA]">03. Exact Math</div>
           <h3 className="text-base font-bold text-[#111827]">How Recommendations Are Calculated</h3>
           <p className="text-sm text-slate-600 leading-relaxed">
-            Every invoice is evaluated in whole-number integer paise so floating-point rounding errors can never creep into tax or partial-delivery math. LedgerLikho deduplicates cumulative receipt availability across partial shipments, separates disputed overbilled amounts from full invoice holds, and enforces strict precedence: proven holds override missing unrelated paperwork, missing required proof blocks payout, and Ready requires every check to pass.
+            Runs all checks in exact integer paise to prevent rounding drift across tax and partial deliveries. Proven risks or missing proof block payout; an invoice is marked Ready only when every check passes.
           </p>
         </section>
 
         <section className="border border-slate-200/90 rounded-2xl bg-white p-5 sm:p-6 space-y-2">
           <div className="text-xs font-mono font-semibold text-[#4338CA]">04. Human Governance</div>
           <h3 className="text-base font-bold text-[#111827]">
-            Clear Audit Trail & Stale-Approval Protection
+            Clear Audit Trail &amp; Stale-Approval Protection
           </h3>
           <p className="text-sm text-slate-600 leading-relaxed">
-            Reviewers record <span className="font-medium text-[#111827]">Approve hold</span>, <span className="font-medium text-[#111827]">Approve for payment batch</span>, or <span className="font-medium text-[#111827]">Override recommendation</span> (with a mandatory reason). System recommendations and human decisions are logged separately—and if underlying warehouse receipts or bank records change, prior approvals are automatically marked <span className="font-medium text-[#111827]">Superseded</span> so outdated decisions are never acted on.
+            Reviewers approve, hold, or override (with a required reason), logged separately from system recommendations. If underlying GRNs or bank records change later, old approvals are automatically marked <span className="font-medium text-[#111827]">Superseded</span>.
           </p>
         </section>
       </div>
