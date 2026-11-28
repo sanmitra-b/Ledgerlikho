@@ -25,6 +25,11 @@ import {
   Users,
 } from 'lucide-react';
 import { arrayBufferToBase64 } from '../lib/pdfTools';
+import {
+  getReviewerDecisionSummary,
+  getSampleIdForInvoiceNumber,
+  getSystemRecommendationLabel,
+} from '../lib/investigationSummary';
 import { formatIndianRupeesFromPaise } from '../shared/currency';
 import type {
   BusinessApprovalDecisionRecord,
@@ -44,6 +49,7 @@ import type {
 } from '../shared/types';
 import { CompanyBooksView } from './CompanyBooksView';
 import { EvidenceInspector } from './EvidenceInspector';
+import { ResultSummaryStrip } from './ResultSummaryStrip';
 
 declare global {
   interface Window {
@@ -79,6 +85,7 @@ type InvoiceStatusFilter = 'ALL' | 'HELD' | 'READY' | 'NEEDS_EVIDENCE';
 
 interface BusinessWorkspaceViewProps {
   onReturnToDemo: () => void;
+  onRunSampleInDemo?: (sampleId: string) => void;
 }
 
 function getInvoiceFilterBucket(inv: BusinessInvoiceRecord): Exclude<InvoiceStatusFilter, 'ALL'> {
@@ -144,6 +151,7 @@ const BusinessWorkspaceSession: React.FC<BusinessWorkspaceViewProps & {
   onAccountDeleted: () => void;
 }> = ({
   onReturnToDemo,
+  onRunSampleInDemo,
   initialNotice,
   onAccountDeleted,
 }) => {
@@ -212,6 +220,9 @@ const BusinessWorkspaceSession: React.FC<BusinessWorkspaceViewProps & {
   const googleBtnRef = useRef<HTMLDivElement | null>(null);
   const invoiceInputRef = useRef<HTMLInputElement | null>(null);
   const csvFileInputRef = useRef<HTMLInputElement | null>(null);
+  const verdictSectionRef = useRef<HTMLElement | null>(null);
+  const verdictHeadingRef = useRef<HTMLHeadingElement | null>(null);
+  const pendingRevealVerdictRef = useRef<boolean>(false);
 
   const isAuthenticated = Boolean(sessionInfo);
   const isTrialReadOnly = Boolean(
@@ -535,6 +546,36 @@ const BusinessWorkspaceSession: React.FC<BusinessWorkspaceViewProps & {
 
   const selectedInvoice: BusinessInvoiceRecord | null =
     workspace?.invoices.find((inv) => inv.id === selectedInvoiceId) ?? null;
+
+  const revealSelectedVerdict = useCallback(() => {
+    window.requestAnimationFrame(() => {
+      verdictSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      verdictHeadingRef.current?.focus({ preventScroll: true });
+    });
+  }, []);
+
+  const handleSelectInvoice = useCallback(
+    (invoiceId: string, options?: { clearFilters?: boolean }) => {
+      if (options?.clearFilters) {
+        setStatusFilter('ALL');
+        setSearchQuery('');
+      }
+      pendingRevealVerdictRef.current = true;
+      if (invoiceId === selectedInvoiceId) {
+        pendingRevealVerdictRef.current = false;
+        revealSelectedVerdict();
+      } else {
+        setSelectedInvoiceId(invoiceId);
+      }
+    },
+    [selectedInvoiceId, revealSelectedVerdict]
+  );
+
+  useEffect(() => {
+    if (!pendingRevealVerdictRef.current || !selectedInvoiceId) return;
+    pendingRevealVerdictRef.current = false;
+    revealSelectedVerdict();
+  }, [selectedInvoiceId, revealSelectedVerdict]);
 
   // Fetch private original PDF/image via authenticated backend proxy whenever selected invoice changes
   useEffect(() => {
@@ -1575,15 +1616,12 @@ const BusinessWorkspaceSession: React.FC<BusinessWorkspaceViewProps & {
                       },
                     ].map(({ inv, tag, tagClass, summary }) => {
                       const active = inv.id === selectedInvoiceId;
+                      const activeDecision = inv.decisions.find((d) => !d.superseded);
                       return (
                         <button
                           key={inv.id}
                           type="button"
-                          onClick={() => {
-                            setStatusFilter('ALL');
-                            setSearchQuery('');
-                            setSelectedInvoiceId(inv.id);
-                          }}
+                          onClick={() => handleSelectInvoice(inv.id, { clearFilters: true })}
                           className={`text-left p-4 rounded-xl border transition-colors cursor-pointer space-y-2 ${
                             active
                               ? 'border-[#4338CA] bg-[#EEF2FF]/50'
@@ -1601,6 +1639,11 @@ const BusinessWorkspaceSession: React.FC<BusinessWorkspaceViewProps & {
                             </span>
                           </div>
                           <p className="text-xs text-slate-600 leading-relaxed">{summary}</p>
+                          {activeDecision && (
+                            <div className="text-[11px] font-medium text-slate-700">
+                              Latest decision: {getReviewerDecisionSummary(activeDecision)}
+                            </div>
+                          )}
                         </button>
                       );
                     })}
@@ -1709,6 +1752,15 @@ const BusinessWorkspaceSession: React.FC<BusinessWorkspaceViewProps & {
                       const isSelected = inv.id === selectedInvoiceId;
                       const activeDecision = inv.decisions.find((d) => !d.superseded);
                       const statusMeta = getStatusDisplay(inv);
+                      const systemRecommendationLabel =
+                        inv.processingStatus === 'COMPLETED' && inv.latestInvestigation
+                          ? getSystemRecommendationLabel(
+                              inv.latestInvestigation.status,
+                              inv.latestInvestigation.outcomeLabel
+                            )
+                          : inv.processingStatus === 'EXTRACTION_FAILED'
+                            ? `Extraction failed (attempt ${inv.extractionAttempts})`
+                            : inv.processingStatus;
                       return (
                         <div
                           key={inv.id}
@@ -1718,8 +1770,8 @@ const BusinessWorkspaceSession: React.FC<BusinessWorkspaceViewProps & {
                         >
                           <button
                             type="button"
-                            onClick={() => setSelectedInvoiceId(inv.id)}
-                            className="text-left flex-1 min-w-0 space-y-1 cursor-pointer"
+                            onClick={() => handleSelectInvoice(inv.id)}
+                            className="text-left flex-1 min-w-0 space-y-1.5 cursor-pointer"
                           >
                             <div className="flex flex-wrap items-center gap-2">
                               <span className="text-sm font-semibold text-[#111827] truncate">
@@ -1728,15 +1780,22 @@ const BusinessWorkspaceSession: React.FC<BusinessWorkspaceViewProps & {
                               <span
                                 className={`px-2 py-0.5 text-[11px] font-semibold border rounded-md ${statusMeta.textColor} ${statusMeta.bgColor} ${statusMeta.borderColor}`}
                               >
-                                {statusMeta.label}
+                                System: {systemRecommendationLabel}
                               </span>
-                              <span className="text-xs font-mono text-slate-500">
-                                {inv.processingStatus === 'COMPLETED'
-                                  ? `v${inv.latestInvestigationVersion} · ${inv.latestInvestigation?.outcomeLabel ?? 'Completed'}`
-                                  : inv.processingStatus === 'EXTRACTION_FAILED'
-                                    ? `Extraction failed (attempt ${inv.extractionAttempts})`
-                                    : inv.processingStatus}
-                              </span>
+                              {activeDecision ? (
+                                <span className="px-2 py-0.5 text-[11px] font-semibold border rounded-md text-[#1E3A8A] bg-[#EEF2FF] border-[#C7D2FE]">
+                                  Decision: {getReviewerDecisionSummary(activeDecision)}
+                                </span>
+                              ) : (
+                                <span className="px-2 py-0.5 text-[11px] font-medium border rounded-md text-slate-600 bg-slate-50 border-slate-200">
+                                  Decision: Pending review
+                                </span>
+                              )}
+                              {inv.processingStatus === 'COMPLETED' && (
+                                <span className="text-xs font-mono text-slate-500">
+                                  v{inv.latestInvestigationVersion}
+                                </span>
+                              )}
                             </div>
                             <div className="text-xs text-slate-500">
                               {inv.extracted?.supplier || 'Supplier pending'} ·{' '}
@@ -1746,10 +1805,12 @@ const BusinessWorkspaceSession: React.FC<BusinessWorkspaceViewProps & {
                                 : 'Total pending'}
                               {' · Uploaded by '}
                               {inv.uploadedByName || inv.uploadedByEmail || (inv.uploadedByUserId ? 'Teammate' : 'Deleted account')}
-                              {activeDecision
-                                ? ` · ${activeDecision.actionLabel} by ${activeDecision.decidedByName}`
-                                : ''}
                             </div>
+                            {activeDecision?.reason && (
+                              <div className="text-xs text-slate-600 line-clamp-1">
+                                Reviewer note: {activeDecision.reason}
+                              </div>
+                            )}
                           </button>
 
                           <div className="flex items-center gap-2 shrink-0">
@@ -1771,7 +1832,7 @@ const BusinessWorkspaceSession: React.FC<BusinessWorkspaceViewProps & {
                             )}
                             <button
                               type="button"
-                              onClick={() => setSelectedInvoiceId(inv.id)}
+                              onClick={() => handleSelectInvoice(inv.id)}
                               className={`min-h-[38px] px-3 py-1.5 text-xs font-semibold rounded-lg border cursor-pointer whitespace-nowrap ${
                                 isSelected
                                   ? 'bg-[#4338CA] text-white border-[#4338CA]'
@@ -1809,10 +1870,17 @@ const BusinessWorkspaceSession: React.FC<BusinessWorkspaceViewProps & {
               {selectedInvoice && (
                 <div className="space-y-6">
                   {selectedInvoice.processingStatus === 'EXTRACTION_FAILED' ? (
-                    <section className="border border-[#FECACA] rounded-2xl bg-[#FEF2F2] p-6 space-y-3">
+                    <section
+                      ref={verdictSectionRef}
+                      className="border border-[#FECACA] rounded-2xl bg-[#FEF2F2] p-6 space-y-3 scroll-mt-20"
+                    >
                       <div className="flex items-start justify-between gap-4 flex-wrap">
                         <div className="space-y-1">
-                          <h3 className="text-base font-bold text-[#991B1B]">
+                          <h3
+                            ref={verdictHeadingRef}
+                            tabIndex={-1}
+                            className="text-base font-bold text-[#991B1B] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#4338CA] rounded-md"
+                          >
                             Extraction failed for {selectedInvoice.originalFileName}
                           </h3>
                           <p className="text-xs sm:text-sm text-[#7F1D1D]">
@@ -1859,171 +1927,275 @@ const BusinessWorkspaceSession: React.FC<BusinessWorkspaceViewProps & {
                       )}
 
                       {/* Verdict & Backend Approval Card */}
-                      <section className="border border-slate-200/90 rounded-2xl bg-white p-5 sm:p-6 space-y-4">
-                        <div className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-4">
-                          <div className="space-y-1.5">
-                            <div className="text-xs font-mono text-slate-500">
-                              Investigation v{selectedInvoice.latestInvestigationVersion} ·{' '}
-                              {selectedInvoice.latestInvestigation.outcomeLabel}
-                              {loadingPreview ? ' · Loading private PDF preview…' : ''}
-                            </div>
-                            <h3 className="text-xl font-bold text-[#111827]">
-                              {selectedInvoice.latestInvestigation.headline}
-                            </h3>
-                            <p className="text-sm text-slate-600 leading-relaxed max-w-3xl">
-                              {selectedInvoice.latestInvestigation.plainEnglishExplanation}
-                            </p>
-                          </div>
+                      {(() => {
+                        const invResult = selectedInvoice.latestInvestigation;
+                        const activeDecision =
+                          selectedInvoice.decisions.find((d) => !d.superseded) ?? null;
+                        const systemRecommendationLabel = getSystemRecommendationLabel(
+                          invResult.status,
+                          invResult.outcomeLabel
+                        );
+                        const reviewerDecisionSummary = activeDecision
+                          ? getReviewerDecisionSummary(activeDecision)
+                          : 'No reviewer decision recorded yet';
+                        const isSavedTrialInvestigation =
+                          isTrialReadOnly &&
+                          invResult.geminiLatencyMs === 0 &&
+                          invResult.totalLatencyMs === 0;
+                        const matchingSampleId = getSampleIdForInvoiceNumber(
+                          selectedInvoice.extracted?.invoiceNumber ??
+                            invResult.extracted.invoiceNumber
+                        );
+                        const statusMeta = getStatusDisplay(selectedInvoice);
 
-                          <div className="flex flex-col items-start lg:items-end gap-1.5 shrink-0">
-                            <div className="flex flex-wrap items-center gap-2">
-                              {selectedInvoice.latestInvestigation.status ===
-                              'READY_FOR_PAYMENT_BATCH' ? (
-                                <button
-                                  type="button"
-                                  disabled={isTrialReadOnly || recordingDecision}
-                                  title={isTrialReadOnly ? READ_ONLY_EXPLANATION : undefined}
-                                  onClick={() => void handleRecordDecision('APPROVED_FOR_BATCH')}
-                                  className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-[#059669] rounded-xl hover:bg-emerald-700 disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer whitespace-nowrap"
-                                >
-                                  <ShieldCheck className="w-4 h-4" />
-                                  Approve for payment batch
-                                </button>
-                              ) : (
-                                <button
-                                  type="button"
-                                  disabled={isTrialReadOnly || recordingDecision}
-                                  title={isTrialReadOnly ? READ_ONLY_EXPLANATION : undefined}
-                                  onClick={() => void handleRecordDecision('APPROVED_HOLD')}
-                                  className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-[#4338CA] rounded-xl hover:bg-[#3730A3] disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer whitespace-nowrap"
-                                >
-                                  <ShieldCheck className="w-4 h-4" />
-                                  Approve hold recommendation
-                                </button>
-                              )}
-
-                              <button
-                                type="button"
-                                disabled={isTrialReadOnly}
-                                title={isTrialReadOnly ? READ_ONLY_EXPLANATION : undefined}
-                                onClick={() => setShowOverrideForm((v) => !v)}
-                                className="min-h-[44px] px-4 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded-xl hover:bg-slate-50 disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer whitespace-nowrap"
-                              >
-                                {showOverrideForm ? 'Cancel override' : 'Override with reason'}
-                              </button>
-
-                              {isTrialReadOnly && (
-                                <button
-                                  type="button"
-                                  disabled
-                                  title={READ_ONLY_EXPLANATION}
-                                  className="min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-slate-600 bg-white border border-slate-300 rounded-xl opacity-45 cursor-not-allowed whitespace-nowrap"
-                                >
-                                  <RefreshCw className="w-3.5 h-3.5" />
-                                  Retry extraction
-                                </button>
-                              )}
-
-                              {(canManageAdminActions || isTrialReadOnly) && (
-                                <button
-                                  type="button"
-                                  disabled={isTrialReadOnly || deletingInvoiceId === selectedInvoice.id}
-                                  title={isTrialReadOnly ? READ_ONLY_EXPLANATION : 'Delete invoice'}
-                                  onClick={() => void handleDeleteInvoice(selectedInvoice.id)}
-                                  className="min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#991B1B] bg-white border border-slate-300 rounded-xl hover:bg-[#FEF2F2] disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer whitespace-nowrap"
-                                >
-                                  <Trash2 className="w-3.5 h-3.5" />
-                                  Delete
-                                </button>
-                              )}
-                            </div>
-                            {isTrialReadOnly && (
-                              <span className="text-[11px] text-slate-500">
-                                {READ_ONLY_EXPLANATION}
-                              </span>
-                            )}
-                          </div>
-                        </div>
-
-                        {/* Saved Decision History on this Invoice */}
-                        {selectedInvoice.decisions.length > 0 && (
-                          <div className="p-4 rounded-xl bg-[#F6F8FB] border border-slate-200 space-y-2">
-                            <div className="text-xs font-bold text-[#111827]">
-                              Recorded Decision History ({selectedInvoice.decisions.length})
-                            </div>
-                            <div className="space-y-2">
-                              {selectedInvoice.decisions.map((d) => (
-                                <div key={d.id} className="text-xs text-slate-700 space-y-0.5">
-                                  <div className="flex flex-wrap items-center justify-between gap-2">
-                                    <span className="font-semibold text-[#111827]">
-                                      {d.actionLabel} · {d.decidedByName} ({d.decidedByEmail})
-                                    </span>
-                                    <span className="font-mono text-slate-500">
-                                      v{d.investigationVersion} · {new Date(d.decidedAt).toLocaleString()}
-                                    </span>
+                        return (
+                          <>
+                            <section
+                              ref={verdictSectionRef}
+                              className="border border-slate-200/90 rounded-2xl bg-white p-5 sm:p-6 space-y-4 scroll-mt-20"
+                            >
+                              <div className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-4">
+                                <div className="space-y-2">
+                                  <div className="flex flex-wrap items-center gap-2 text-xs font-mono text-slate-500">
+                                    <span>Investigation v{selectedInvoice.latestInvestigationVersion}</span>
+                                    {isSavedTrialInvestigation && (
+                                      <span className="px-2 py-0.5 font-sans text-[11px] font-semibold text-slate-700 bg-slate-100 border border-slate-200 rounded-md">
+                                        Saved trial investigation
+                                      </span>
+                                    )}
+                                    {loadingPreview && <span>· Loading private PDF preview…</span>}
                                   </div>
-                                  {d.reason && (
-                                    <div className="text-slate-600">Reason: {d.reason}</div>
+                                  <h3
+                                    ref={verdictHeadingRef}
+                                    tabIndex={-1}
+                                    className="text-xl font-bold text-[#111827] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#4338CA] rounded-md"
+                                  >
+                                    {invResult.headline}
+                                  </h3>
+                                  <p className="text-sm text-slate-600 leading-relaxed max-w-3xl">
+                                    {invResult.plainEnglishExplanation}
+                                  </p>
+                                </div>
+
+                                <div className="flex flex-col items-start lg:items-end gap-1.5 shrink-0">
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    {matchingSampleId && onRunSampleInDemo && (
+                                      <button
+                                        type="button"
+                                        onClick={() => onRunSampleInDemo(matchingSampleId)}
+                                        className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-[#4338CA] bg-[#EEF2FF] border border-[#C7D2FE] rounded-xl hover:bg-indigo-100 cursor-pointer whitespace-nowrap"
+                                      >
+                                        Run this invoice live in Demo →
+                                      </button>
+                                    )}
+
+                                    {invResult.status === 'READY_FOR_PAYMENT_BATCH' ? (
+                                      <button
+                                        type="button"
+                                        disabled={isTrialReadOnly || recordingDecision}
+                                        title={isTrialReadOnly ? READ_ONLY_EXPLANATION : undefined}
+                                        onClick={() => void handleRecordDecision('APPROVED_FOR_BATCH')}
+                                        className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-[#059669] rounded-xl hover:bg-emerald-700 disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer whitespace-nowrap"
+                                      >
+                                        <ShieldCheck className="w-4 h-4" />
+                                        Approve for payment batch
+                                      </button>
+                                    ) : (
+                                      <button
+                                        type="button"
+                                        disabled={isTrialReadOnly || recordingDecision}
+                                        title={isTrialReadOnly ? READ_ONLY_EXPLANATION : undefined}
+                                        onClick={() => void handleRecordDecision('APPROVED_HOLD')}
+                                        className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-[#4338CA] rounded-xl hover:bg-[#3730A3] disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer whitespace-nowrap"
+                                      >
+                                        <ShieldCheck className="w-4 h-4" />
+                                        Approve hold recommendation
+                                      </button>
+                                    )}
+
+                                    <button
+                                      type="button"
+                                      disabled={isTrialReadOnly}
+                                      title={isTrialReadOnly ? READ_ONLY_EXPLANATION : undefined}
+                                      onClick={() => setShowOverrideForm((v) => !v)}
+                                      className="min-h-[44px] px-4 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded-xl hover:bg-slate-50 disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer whitespace-nowrap"
+                                    >
+                                      {showOverrideForm ? 'Cancel override' : 'Override with reason'}
+                                    </button>
+
+                                    {isTrialReadOnly && (
+                                      <button
+                                        type="button"
+                                        disabled
+                                        title={READ_ONLY_EXPLANATION}
+                                        className="min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-slate-600 bg-white border border-slate-300 rounded-xl opacity-45 cursor-not-allowed whitespace-nowrap"
+                                      >
+                                        <RefreshCw className="w-3.5 h-3.5" />
+                                        Retry extraction
+                                      </button>
+                                    )}
+
+                                    {(canManageAdminActions || isTrialReadOnly) && (
+                                      <button
+                                        type="button"
+                                        disabled={
+                                          isTrialReadOnly || deletingInvoiceId === selectedInvoice.id
+                                        }
+                                        title={
+                                          isTrialReadOnly ? READ_ONLY_EXPLANATION : 'Delete invoice'
+                                        }
+                                        onClick={() => void handleDeleteInvoice(selectedInvoice.id)}
+                                        className="min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#991B1B] bg-white border border-slate-300 rounded-xl hover:bg-[#FEF2F2] disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer whitespace-nowrap"
+                                      >
+                                        <Trash2 className="w-3.5 h-3.5" />
+                                        Delete
+                                      </button>
+                                    )}
+                                  </div>
+                                  {isTrialReadOnly && (
+                                    <span className="text-[11px] text-slate-500">
+                                      {READ_ONLY_EXPLANATION}
+                                    </span>
                                   )}
                                 </div>
-                              ))}
-                            </div>
-                          </div>
-                        )}
+                              </div>
 
-                        {selectedInvoice.latestInvestigation.missingRecords.length > 0 && (
-                          <div className="p-3.5 rounded-xl bg-[#FFFBEB] border border-[#FDE68A] text-xs text-[#92400E] space-y-1">
-                            <div className="font-semibold">
-                              Missing company evidence (no synthetic books used as fallback):
-                            </div>
-                            <ul className="list-disc pl-4 space-y-0.5">
-                              {selectedInvoice.latestInvestigation.missingRecords.map((item, idx) => (
-                                <li key={idx}>{item}</li>
-                              ))}
-                            </ul>
-                          </div>
-                        )}
+                              {/* Separated System Recommendation vs Latest Reviewer Decision */}
+                              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
+                                <div className="p-3.5 rounded-xl bg-[#F6F8FB] border border-slate-200/90 space-y-1">
+                                  <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                                    System recommendation
+                                  </div>
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    <span
+                                      className={`px-2 py-0.5 text-xs font-semibold border rounded-md ${statusMeta.textColor} ${statusMeta.bgColor} ${statusMeta.borderColor}`}
+                                    >
+                                      {systemRecommendationLabel}
+                                    </span>
+                                    <span className="text-xs font-mono text-slate-500">
+                                      v{selectedInvoice.latestInvestigationVersion}
+                                    </span>
+                                  </div>
+                                </div>
 
-                        {!isTrialReadOnly && showOverrideForm && (
-                          <div className="p-4 rounded-xl bg-[#F6F8FB] border border-slate-200 space-y-3">
-                            <label className="block space-y-1">
-                              <span className="text-xs font-semibold text-slate-700">
-                                Audit reason (required for override; recorded under{' '}
-                                {sessionInfo?.user.email})
-                              </span>
-                              <textarea
-                                rows={2}
-                                value={decisionNote}
-                                onChange={(e) => setDecisionNote(e.target.value)}
-                                placeholder="Explain why you are overriding the recommendation…"
-                                className="w-full p-2.5 text-sm bg-white border border-slate-300 rounded-xl text-[#111827]"
+                                <div className="p-3.5 rounded-xl bg-[#F6F8FB] border border-slate-200/90 space-y-1">
+                                  <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                                    Latest reviewer decision
+                                  </div>
+                                  <div className="text-sm font-semibold text-[#111827]">
+                                    {reviewerDecisionSummary}
+                                  </div>
+                                  {activeDecision?.reason && (
+                                    <p className="text-xs text-slate-700 leading-relaxed">
+                                      <span className="font-semibold text-[#111827]">Note: </span>
+                                      {activeDecision.reason}
+                                    </p>
+                                  )}
+                                </div>
+                              </div>
+
+                              {/* Plain-Language Role Split + Promoted Verbatim Excerpt */}
+                              <ResultSummaryStrip
+                                investigation={invResult}
+                                reviewerDecisionSummary={reviewerDecisionSummary}
+                                reviewerDecisionNote={activeDecision?.reason ?? null}
                               />
-                            </label>
-                            <button
-                              type="button"
-                              disabled={recordingDecision || !decisionNote.trim()}
-                              onClick={() => void handleRecordDecision('OVERRIDDEN')}
-                              className="min-h-[40px] px-4 py-2 text-xs font-semibold text-white bg-[#111827] rounded-xl hover:bg-slate-800 disabled:opacity-50 cursor-pointer"
-                            >
-                              Save override to shared audit history
-                            </button>
-                          </div>
-                        )}
-                      </section>
 
-                      {/* Reuse EvidenceInspector + private PDF preview with Demo What-If controls hidden */}
-                      <EvidenceInspector
-                        investigation={selectedInvoice.latestInvestigation}
-                        books={workspace.books}
-                        selectedNodeId={selectedNodeId}
-                        onSelectNode={setSelectedNodeId}
-                        previewFile={previewFile}
-                        documentPreviewUrl={documentPreviewUrl}
-                        sessionMutations={NOOP_MUTATIONS}
-                        togglingMutationKey={null}
-                        onToggleMutation={(_key: SessionMutationKey, _next: boolean) => {}}
-                        hideDemoMutations
-                      />
+                              {/* Saved Decision History on this Invoice */}
+                              {selectedInvoice.decisions.length > 0 && (
+                                <div className="p-4 rounded-xl bg-[#F6F8FB] border border-slate-200 space-y-2">
+                                  <div className="text-xs font-bold text-[#111827]">
+                                    Recorded Decision History ({selectedInvoice.decisions.length})
+                                  </div>
+                                  <div className="space-y-2.5">
+                                    {selectedInvoice.decisions.map((d) => (
+                                      <div key={d.id} className="text-xs text-slate-700 space-y-0.5">
+                                        <div className="flex flex-wrap items-center justify-between gap-2">
+                                          <span className="font-semibold text-[#111827]">
+                                            {getReviewerDecisionSummary(d)} ({d.decidedByEmail})
+                                          </span>
+                                          <span className="font-mono text-slate-500">
+                                            v{d.investigationVersion} ·{' '}
+                                            {new Date(d.decidedAt).toLocaleString()}
+                                          </span>
+                                        </div>
+                                        <div className="text-slate-600">
+                                          System recommendation:{' '}
+                                          <span className="font-medium text-[#111827]">
+                                            {getSystemRecommendationLabel(
+                                              d.systemStatus,
+                                              d.systemOutcomeLabel
+                                            )}
+                                          </span>
+                                        </div>
+                                        {d.reason && (
+                                          <div className="text-slate-700">Reason: {d.reason}</div>
+                                        )}
+                                      </div>
+                                    ))}
+                                  </div>
+                                </div>
+                              )}
+
+                              {invResult.missingRecords.length > 0 && (
+                                <div className="p-3.5 rounded-xl bg-[#FFFBEB] border border-[#FDE68A] text-xs text-[#92400E] space-y-1">
+                                  <div className="font-semibold">
+                                    Missing company evidence (no synthetic books used as fallback):
+                                  </div>
+                                  <ul className="list-disc pl-4 space-y-0.5">
+                                    {invResult.missingRecords.map((item, idx) => (
+                                      <li key={idx}>{item}</li>
+                                    ))}
+                                  </ul>
+                                </div>
+                              )}
+
+                              {!isTrialReadOnly && showOverrideForm && (
+                                <div className="p-4 rounded-xl bg-[#F6F8FB] border border-slate-200 space-y-3">
+                                  <label className="block space-y-1">
+                                    <span className="text-xs font-semibold text-slate-700">
+                                      Audit reason (required for override; recorded under{' '}
+                                      {sessionInfo?.user.email})
+                                    </span>
+                                    <textarea
+                                      rows={2}
+                                      value={decisionNote}
+                                      onChange={(e) => setDecisionNote(e.target.value)}
+                                      placeholder="Explain why you are overriding the recommendation…"
+                                      className="w-full p-2.5 text-sm bg-white border border-slate-300 rounded-xl text-[#111827]"
+                                    />
+                                  </label>
+                                  <button
+                                    type="button"
+                                    disabled={recordingDecision || !decisionNote.trim()}
+                                    onClick={() => void handleRecordDecision('OVERRIDDEN')}
+                                    className="min-h-[40px] px-4 py-2 text-xs font-semibold text-white bg-[#111827] rounded-xl hover:bg-slate-800 disabled:opacity-50 cursor-pointer"
+                                  >
+                                    Save override to shared audit history
+                                  </button>
+                                </div>
+                              )}
+                            </section>
+
+                            {/* Reuse EvidenceInspector + private PDF preview with Demo What-If controls hidden */}
+                            <EvidenceInspector
+                              investigation={invResult}
+                              books={workspace.books}
+                              selectedNodeId={selectedNodeId}
+                              onSelectNode={setSelectedNodeId}
+                              previewFile={previewFile}
+                              documentPreviewUrl={documentPreviewUrl}
+                              sessionMutations={NOOP_MUTATIONS}
+                              togglingMutationKey={null}
+                              onToggleMutation={(_key: SessionMutationKey, _next: boolean) => {}}
+                              hideDemoMutations
+                              isSavedTrialInvestigation={isSavedTrialInvestigation}
+                              matchingSampleId={matchingSampleId}
+                              onRunSampleInDemo={onRunSampleInDemo}
+                            />
+                          </>
+                        );
+                      })()}
                     </>
                   ) : null}
                 </div>
@@ -2389,7 +2561,7 @@ const BusinessWorkspaceSession: React.FC<BusinessWorkspaceViewProps & {
                       <div key={d.id} className="p-4 space-y-1 text-xs">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <span className="font-semibold text-[#111827]">
-                            {d.actionLabel} · {d.invoiceFileName || d.invoiceId}
+                            {getReviewerDecisionSummary(d)} · {d.invoiceFileName || d.invoiceId}
                           </span>
                           <span className="font-mono text-slate-500">
                             v{d.investigationVersion} · {new Date(d.decidedAt).toLocaleString()}
@@ -2398,7 +2570,10 @@ const BusinessWorkspaceSession: React.FC<BusinessWorkspaceViewProps & {
                         <div className="text-slate-600">
                           Reviewer:{' '}
                           <span className="font-medium text-[#111827]">{d.decidedByName}</span> (
-                          {d.decidedByEmail}) · System recommended: {d.systemOutcomeLabel}
+                          {d.decidedByEmail}) · System recommendation:{' '}
+                          <span className="font-medium text-[#111827]">
+                            {getSystemRecommendationLabel(d.systemStatus, d.systemOutcomeLabel)}
+                          </span>
                         </div>
                         {d.reason && <div className="text-slate-700">Reason: {d.reason}</div>}
                         {d.superseded && (

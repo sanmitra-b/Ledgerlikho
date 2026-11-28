@@ -22,6 +22,7 @@ import { EvidenceInspector } from './components/EvidenceInspector';
 import { JUDGE_RUBRIC_SCENARIOS, JudgeDemoView } from './components/JudgeDemoView';
 import { LedgerLikhoIcon } from './components/LedgerLikhoIcon';
 import { PlainEnglishGlossary } from './components/QuickWalkthrough';
+import { ResultSummaryStrip } from './components/ResultSummaryStrip';
 import { TestInvoicesView } from './components/TestInvoicesView';
 import {
   arrayBufferToBase64,
@@ -38,6 +39,10 @@ import {
   saveLastOpenCaseKey,
   upsertSavedReview,
 } from './lib/storage';
+import {
+  SAMPLE_ID_BY_INVOICE_NUMBER,
+  getSystemRecommendationLabel,
+} from './lib/investigationSummary';
 import { formatIndianRupeesFromPaise } from './shared/currency';
 import type {
   CompanyBooksSnapshot,
@@ -61,16 +66,6 @@ const DEFAULT_SESSION_MUTATIONS: SessionMutationsState = {
   grn312Removed: false,
   grn409Added: false,
   grn126Removed: false,
-};
-
-const SAMPLE_ID_BY_INVOICE_NUMBER: Record<string, string> = {
-  'MP-041': 'mp-041',
-  'BST-209': 'bst-209',
-  'DIC-312': 'dic-312',
-  'NKP-108': 'nkp-108',
-  'MP-043': 'mp-043',
-  'MP-042': 'mp-042',
-  'SKP-882': 'skp-882',
 };
 
 const MUTATION_REASON_MESSAGES: Record<
@@ -109,9 +104,46 @@ function isHoldRecommendation(status: RecommendationStatus): boolean {
   return status !== 'READY_FOR_PAYMENT_BATCH' && status !== 'NEEDS_EVIDENCE';
 }
 
+function getNavStateFromPathname(pathname: string): {
+  topSection: TopSection;
+  demoSubTab: DemoSubTab;
+} {
+  const normalized = pathname.toLowerCase().replace(/\/+$/, '') || '/';
+  if (normalized === '/business' || normalized.startsWith('/business/')) {
+    return { topSection: 'business', demoSubTab: 'scenarios' };
+  }
+  if (normalized === '/about' || normalized.startsWith('/about/')) {
+    return { topSection: 'about', demoSubTab: 'scenarios' };
+  }
+  if (normalized === '/review') {
+    return { topSection: 'demo', demoSubTab: 'review' };
+  }
+  if (normalized === '/books') {
+    return { topSection: 'demo', demoSubTab: 'books' };
+  }
+  if (normalized === '/samples') {
+    return { topSection: 'demo', demoSubTab: 'samples' };
+  }
+  return { topSection: 'demo', demoSubTab: 'scenarios' };
+}
+
+function getPathnameForNav(topSection: TopSection, demoSubTab: DemoSubTab): string {
+  if (topSection === 'business') return '/business';
+  if (topSection === 'about') return '/about';
+  if (demoSubTab === 'review') return '/review';
+  if (demoSubTab === 'books') return '/books';
+  if (demoSubTab === 'samples') return '/samples';
+  return '/';
+}
+
 export default function App() {
-  const [topSection, setTopSection] = useState<TopSection>('demo');
-  const [demoSubTab, setDemoSubTab] = useState<DemoSubTab>('scenarios');
+  const [initialNav] = useState(() =>
+    typeof window !== 'undefined'
+      ? getNavStateFromPathname(window.location.pathname)
+      : { topSection: 'demo' as TopSection, demoSubTab: 'scenarios' as DemoSubTab }
+  );
+  const [topSection, setTopSection] = useState<TopSection>(initialNav.topSection);
+  const [demoSubTab, setDemoSubTab] = useState<DemoSubTab>(initialNav.demoSubTab);
   const [sessionId] = useState<string>(() => getOrCreateDemoSessionId());
   const [books, setBooks] = useState<CompanyBooksSnapshot | null>(null);
   const [samples, setSamples] = useState<SampleInvoiceDescriptor[]>([]);
@@ -121,14 +153,36 @@ export default function App() {
   const [togglingMutationKey, setTogglingMutationKey] = useState<SessionMutationKey | null>(null);
   const [, setConfiguredModel] = useState<string>('gemini-4-hydrogen');
 
+  const syncHistoryPath = (nextTop: TopSection, nextSub: DemoSubTab) => {
+    if (typeof window === 'undefined') return;
+    const nextPath = getPathnameForNav(nextTop, nextSub);
+    const currentPath = window.location.pathname.replace(/\/+$/, '') || '/';
+    if (currentPath !== nextPath) {
+      window.history.pushState(null, '', nextPath);
+    }
+  };
+
   const navigateTo = (target: NavTarget) => {
     if (target === 'business' || target === 'about') {
       setTopSection(target);
+      syncHistoryPath(target, demoSubTab);
       return;
     }
+    const nextSub: DemoSubTab = target === 'demo' ? 'scenarios' : target;
     setTopSection('demo');
-    setDemoSubTab(target === 'demo' ? 'scenarios' : target);
+    setDemoSubTab(nextSub);
+    syncHistoryPath('demo', nextSub);
   };
+
+  useEffect(() => {
+    const handlePopState = () => {
+      const next = getNavStateFromPathname(window.location.pathname);
+      setTopSection(next.topSection);
+      setDemoSubTab(next.demoSubTab);
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
 
   const [investigation, setInvestigation] = useState<InvestigationResult | null>(null);
   const [resultsBySampleId, setResultsBySampleId] = useState<Record<string, InvestigationResult>>(
@@ -297,7 +351,7 @@ export default function App() {
     setIsInvestigating(true);
     setInvestigation(null);
     setInvestigationStage(
-      'Reading your invoice with Google’s Frontier Models & checking warehouse receipts and bank details in exact paise…'
+      'Gemini is reading your invoice and LedgerLikho is checking warehouse receipts and bank details in exact paise…'
     );
 
     try {
@@ -546,7 +600,7 @@ export default function App() {
       currentSampleId: null,
     }));
     if (!batchAbortRef.current && completed === JUDGE_RUBRIC_SCENARIOS.length) {
-      showToast('All 5 scenarios checked live via Google’s Frontier Models & company books');
+      showToast('All 5 scenarios checked live via Gemini & company books');
     }
   };
 
@@ -861,7 +915,7 @@ export default function App() {
               <button
                 type="button"
                 aria-pressed={topSection === 'demo'}
-                onClick={() => setTopSection('demo')}
+                onClick={() => navigateTo('demo')}
                 className={`min-h-[34px] px-3.5 py-1 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   topSection === 'demo'
                     ? 'bg-white text-[#4338CA] shadow-xs'
@@ -873,7 +927,7 @@ export default function App() {
               <button
                 type="button"
                 aria-pressed={topSection === 'business'}
-                onClick={() => setTopSection('business')}
+                onClick={() => navigateTo('business')}
                 className={`min-h-[34px] px-3.5 py-1 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   topSection === 'business'
                     ? 'bg-white text-[#4338CA] shadow-xs'
@@ -886,7 +940,7 @@ export default function App() {
 
             <button
               type="button"
-              onClick={() => setTopSection('about')}
+              onClick={() => navigateTo('about')}
               className={`py-1.5 text-sm font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer border-b-2 ${
                 topSection === 'about'
                   ? 'text-[#4338CA] border-[#4338CA] font-semibold'
@@ -969,7 +1023,7 @@ export default function App() {
           <button
             type="button"
             aria-pressed={topSection === 'demo'}
-            onClick={() => setTopSection('demo')}
+            onClick={() => navigateTo('demo')}
             className={`min-h-[38px] px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
               topSection === 'demo'
                 ? 'bg-white text-[#4338CA] shadow-xs'
@@ -981,7 +1035,7 @@ export default function App() {
           <button
             type="button"
             aria-pressed={topSection === 'business'}
-            onClick={() => setTopSection('business')}
+            onClick={() => navigateTo('business')}
             className={`min-h-[38px] px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
               topSection === 'business'
                 ? 'bg-white text-[#4338CA] shadow-xs'
@@ -1030,7 +1084,10 @@ export default function App() {
         )}
 
         {topSection === 'business' && (
-          <BusinessWorkspaceView onReturnToDemo={() => navigateTo('scenarios')} />
+          <BusinessWorkspaceView
+            onReturnToDemo={() => navigateTo('scenarios')}
+            onRunSampleInDemo={(sampleId) => void handleInvestigateSampleById(sampleId)}
+          />
         )}
 
         {topSection === 'demo' && demoSubTab === 'review' && (
@@ -1153,7 +1210,7 @@ export default function App() {
                     Should Asha include this invoice in Friday’s payment batch?
                   </h1>
                   <p className="text-sm sm:text-base text-slate-600 leading-relaxed">
-                    Choose any incoming invoice from Friday’s queue below or drop your own PDF or photo. LedgerLikho reads the bill with Google’s Frontier Models, checks your company books, and lays out a clear visual match pipeline.
+                    Gemini reads the invoice. LedgerLikho checks it against the company&apos;s books. Asha makes the decision. Choose any incoming invoice from Friday&apos;s queue below or drop your own PDF or photo.
                   </p>
                 </div>
 
@@ -1452,7 +1509,7 @@ export default function App() {
                     1. Checking file & uploading bytes
                   </div>
                   <div className="p-3.5 rounded-xl bg-[#EEF2FF]/70 text-[#4338CA] animate-pulse">
-                    2. Reading fields with Google’s Frontier Models
+                    2. Reading fields with Gemini
                   </div>
                   <div className="p-3.5 rounded-xl bg-[#F6F8FB] text-slate-500">
                     3. Building visual match pipeline
@@ -1519,7 +1576,11 @@ export default function App() {
                             : 'text-[#065F46]'
                       }`}
                     >
-                      Step 02 · Recommended Action: {investigation.outcomeLabel}
+                      Step 02 · System Recommendation:{' '}
+                      {getSystemRecommendationLabel(
+                        investigation.status,
+                        investigation.outcomeLabel
+                      )}
                     </span>
                     <span className="text-slate-700 tabular-nums">
                       Invoice Total: {formatIndianRupeesFromPaise(investigation.invoiceTotalPaise)}
@@ -1549,6 +1610,16 @@ export default function App() {
                   <p className="text-sm text-slate-700 leading-relaxed max-w-4xl">
                     {investigation.plainEnglishExplanation}
                   </p>
+
+                  <ResultSummaryStrip
+                    investigation={investigation}
+                    reviewerDecisionSummary={
+                      currentDecisionForActive
+                        ? `${currentDecisionForActive.humanDecision.actionLabel} (${currentDecisionForActive.humanDecision.decidedBy})`
+                        : 'Awaiting Asha’s decision below'
+                    }
+                    reviewerDecisionNote={currentDecisionForActive?.humanDecision.reason ?? null}
+                  />
 
                   {showSeparateDisputedMetric && (
                     <div className="pt-3 border-t border-red-200/80 flex flex-wrap items-baseline gap-6 text-xs sm:text-sm font-mono tabular-nums">
@@ -1701,7 +1772,7 @@ export default function App() {
               <button
                 key={key}
                 type="button"
-                onClick={() => setTopSection(key)}
+                onClick={() => navigateTo(key)}
                 className={`min-h-[48px] flex flex-col items-center justify-center gap-0.5 transition-colors cursor-pointer ${
                   isActive ? 'text-[#4338CA] font-semibold' : 'text-slate-500 hover:text-[#111827]'
                 }`}

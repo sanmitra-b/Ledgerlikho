@@ -34,6 +34,9 @@ interface EvidenceInspectorProps {
   togglingMutationKey: SessionMutationKey | null;
   onToggleMutation: (key: SessionMutationKey, nextValue: boolean) => void;
   hideDemoMutations?: boolean;
+  isSavedTrialInvestigation?: boolean;
+  matchingSampleId?: string | null;
+  onRunSampleInDemo?: (sampleId: string) => void;
 }
 
 type MobileInspectorTab = 'chain' | 'rules' | 'document';
@@ -88,6 +91,9 @@ export const EvidenceInspector: React.FC<EvidenceInspectorProps> = ({
   togglingMutationKey,
   onToggleMutation,
   hideDemoMutations = false,
+  isSavedTrialInvestigation = false,
+  matchingSampleId = null,
+  onRunSampleInDemo,
 }) => {
   const [mobileTab, setMobileTab] = useState<MobileInspectorTab>('chain');
   const [showVerbatimQuotes, setShowVerbatimQuotes] = useState<boolean>(false);
@@ -714,7 +720,7 @@ export const EvidenceInspector: React.FC<EvidenceInspectorProps> = ({
                 className="w-full min-h-[36px] flex items-center justify-between text-xs font-semibold text-slate-700 hover:text-[#4338CA] transition-colors cursor-pointer"
               >
                 <span>
-                  Exact Words Read by Google’s Frontier Models ({activeNode.verbatimSnippets.length} document quotes)
+                  Exact Words Read by Gemini ({activeNode.verbatimSnippets.length} document quotes)
                 </span>
                 {showVerbatimQuotes ? (
                   <ChevronUp className="w-4 h-4 shrink-0" />
@@ -804,11 +810,30 @@ export const EvidenceInspector: React.FC<EvidenceInspectorProps> = ({
               ))}
             </div>
             <div className="px-5 py-2.5 bg-[#F6F8FB] border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs font-mono tabular-nums text-slate-500">
-              <span>Model: {investigation.modelUsed}</span>
-              <span>
-                Model Read: {investigation.geminiLatencyMs.toLocaleString('en-IN')} ms · Total:{' '}
-                {investigation.totalLatencyMs.toLocaleString('en-IN')} ms
-              </span>
+              {isSavedTrialInvestigation ? (
+                <>
+                  <span className="font-sans font-medium text-slate-700">
+                    Saved trial investigation
+                  </span>
+                  {matchingSampleId && onRunSampleInDemo && (
+                    <button
+                      type="button"
+                      onClick={() => onRunSampleInDemo(matchingSampleId)}
+                      className="font-sans font-semibold text-[#4338CA] hover:text-[#3730A3] underline underline-offset-4 cursor-pointer"
+                    >
+                      Run this invoice live in Demo →
+                    </button>
+                  )}
+                </>
+              ) : (
+                <>
+                  <span>Model: {investigation.modelUsed}</span>
+                  <span>
+                    Model Read: {investigation.geminiLatencyMs.toLocaleString('en-IN')} ms · Total:{' '}
+                    {investigation.totalLatencyMs.toLocaleString('en-IN')} ms
+                  </span>
+                </>
+              )}
             </div>
           </section>
 

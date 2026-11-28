@@ -16,6 +16,7 @@ import {
   Upload,
 } from 'lucide-react';
 import { downloadSamplePdfById } from '../lib/pdfTools';
+import { PLAIN_LANGUAGE_ROLE_SUMMARY } from '../lib/investigationSummary';
 import { formatIndianRupeesFromPaise } from '../shared/currency';
 import type {
   InvestigationResult,
@@ -255,7 +256,7 @@ export const JudgeDemoView: React.FC<JudgeDemoViewProps> = ({
                     Asha Rao’s Friday Payment Bench
                   </div>
                   <div className="text-xs text-slate-500 truncate">
-                    Kaveri Cartons & Packaging, Bengaluru · Live Google’s Frontier Models + Integer-Paise Checks
+                    Kaveri Cartons & Packaging, Bengaluru · Live Gemini Extraction + Company Books Checks
                   </div>
                 </div>
               </div>
@@ -265,21 +266,38 @@ export const JudgeDemoView: React.FC<JudgeDemoViewProps> = ({
                   style={{ textWrap: 'balance' }}
                   className="text-2xl sm:text-3xl font-bold tracking-tight text-[#111827]"
                 >
-                  Double-check supplier invoices with zero guesswork
+                  Which of these two ₹23,600 invoices should Asha pay on Friday?
                 </h1>
-                <p className="text-sm sm:text-base text-slate-600 leading-relaxed max-w-2xl">
-                  Pick any of the five real-world billing scenarios below—or drop in your own PDF or photo. LedgerLikho reads the bill with Google’s Frontier Models, checks your warehouse receipts and supplier bank master, and explains its recommendation in plain English.
+                <p className="text-sm sm:text-base font-medium text-[#111827] leading-relaxed max-w-2xl">
+                  {PLAIN_LANGUAGE_ROLE_SUMMARY}
+                </p>
+                <p className="text-xs sm:text-sm text-slate-600 leading-relaxed max-w-2xl">
+                  Start with one ₹23,600 invoice below, run all five scenarios live, or upload your own PDF or photo to see the extracted invoice fields beside Kaveri’s company records.
                 </p>
               </div>
             </div>
 
             {/* Primary & Helper Controls (>= 44px touch hitboxes) */}
             <div className="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-2.5">
+              <button
+                type="button"
+                disabled={isBusy}
+                onClick={() => onRunSingleInPaymentReview('mp-041')}
+                className="min-h-[44px] inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-[#4338CA] rounded-xl hover:bg-[#3730A3] disabled:opacity-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                {isInvestigatingSingle ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <FileSearch className="w-4 h-4" />
+                )}
+                Review a ₹23,600 invoice
+              </button>
+
               {batchState.running ? (
                 <button
                   type="button"
                   onClick={onStopBatchRun}
-                  className="min-h-[44px] inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-[#DC2626] rounded-xl hover:bg-red-700 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  className="min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-white bg-[#DC2626] rounded-xl hover:bg-red-700 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   <Square className="w-4 h-4" />
                   Stop batch ({batchState.completedCount}/{batchState.totalCount})
@@ -289,9 +307,9 @@ export const JudgeDemoView: React.FC<JudgeDemoViewProps> = ({
                   type="button"
                   disabled={isBusy}
                   onClick={onRunAllFiveLive}
-                  className="min-h-[44px] inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-[#4338CA] rounded-xl hover:bg-[#3730A3] disabled:opacity-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  className="min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium text-[#111827] bg-white border border-slate-300 rounded-xl hover:bg-slate-50 disabled:opacity-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                 >
-                  <Play className="w-4 h-4" />
+                  <Play className="w-4 h-4 text-[#4338CA]" />
                   Run all 5 live
                 </button>
               )}
@@ -409,7 +427,7 @@ export const JudgeDemoView: React.FC<JudgeDemoViewProps> = ({
             <div className="flex items-center justify-between text-xs font-mono tabular-nums text-[#4338CA]">
               <span className="inline-flex items-center gap-2 font-semibold">
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                Reading {batchState.currentSampleId?.toUpperCase()} with Google’s Frontier Models & checking books…
+                Reading {batchState.currentSampleId?.toUpperCase()} with Gemini & checking company books…
               </span>
               <span>
                 {batchState.completedCount} of {batchState.totalCount} done
