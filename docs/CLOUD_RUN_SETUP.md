@@ -71,6 +71,7 @@ gcloud secrets add-iam-policy-binding SQL_PASSWORD \
 SQL migrations live in `/migrations/`:
 - `migrations/0001_business_workspace.sql`
 - `migrations/0002_trial_company_workspace.sql`
+- `migrations/0003_account_deletion.sql` (apply before deploying the My Profile tab)
 
 Apply migrations against Cloud SQL for PostgreSQL using the admin credentials (e.g. via Cloud SQL Auth Proxy or a Cloud Run Job), then seed the read-only trial company (`Kaveri Cartons & Packaging (Trial Edition)`):
 

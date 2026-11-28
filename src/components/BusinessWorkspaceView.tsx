@@ -20,6 +20,7 @@ import {
   Trash2,
   TriangleAlert,
   Upload,
+  UserRound,
   UserPlus,
   Users,
 } from 'lucide-react';
@@ -73,7 +74,7 @@ const NOOP_MUTATIONS: SessionMutationsState = {
 
 const READ_ONLY_EXPLANATION = 'Available to company members.';
 
-type BusinessSubTab = 'invoices' | 'import' | 'audit';
+type BusinessSubTab = 'invoices' | 'import' | 'audit' | 'profile';
 type InvoiceStatusFilter = 'ALL' | 'HELD' | 'READY' | 'NEEDS_EVIDENCE';
 
 interface BusinessWorkspaceViewProps {
@@ -126,8 +127,25 @@ function getStatusDisplay(inv: BusinessInvoiceRecord): {
   };
 }
 
-export const BusinessWorkspaceView: React.FC<BusinessWorkspaceViewProps> = ({
+export const BusinessWorkspaceView: React.FC<BusinessWorkspaceViewProps> = (props) => {
+  const [deletedAccounts, setDeletedAccounts] = useState(0);
+  return (
+    <BusinessWorkspaceSession
+      key={deletedAccounts}
+      {...props}
+      initialNotice={deletedAccounts ? 'Your LedgerLikho account was deleted.' : null}
+      onAccountDeleted={() => setDeletedAccounts(count => count + 1)}
+    />
+  );
+};
+
+const BusinessWorkspaceSession: React.FC<BusinessWorkspaceViewProps & {
+  initialNotice: string | null;
+  onAccountDeleted: () => void;
+}> = ({
   onReturnToDemo,
+  initialNotice,
+  onAccountDeleted,
 }) => {
   // Google ID token is kept strictly in React memory — NEVER written to localStorage/sessionStorage.
   // Trial sessions rely on a server-issued HttpOnly cookie (with an optional in-memory-only dev preview fallback).
@@ -139,6 +157,7 @@ export const BusinessWorkspaceView: React.FC<BusinessWorkspaceViewProps> = ({
   const [activeCompanyId, setActiveCompanyId] = useState<string | null>(null);
   const [workspace, setWorkspace] = useState<BusinessWorkspaceOverview | null>(null);
   const [subTab, setSubTab] = useState<BusinessSubTab>('invoices');
+  const [deletingAccount, setDeletingAccount] = useState(false);
 
   // Trial login form state (never persisted, never logged, cleared on submit/sign-out)
   const [showTrialForm, setShowTrialForm] = useState<boolean>(false);
@@ -188,7 +207,7 @@ export const BusinessWorkspaceView: React.FC<BusinessWorkspaceViewProps> = ({
   const [committingCsv, setCommittingCsv] = useState<boolean>(false);
 
   const [bannerError, setBannerError] = useState<string | null>(null);
-  const [bannerSuccess, setBannerSuccess] = useState<string | null>(null);
+  const [bannerSuccess, setBannerSuccess] = useState<string | null>(initialNotice);
 
   const googleBtnRef = useRef<HTMLDivElement | null>(null);
   const invoiceInputRef = useRef<HTMLInputElement | null>(null);
@@ -419,6 +438,7 @@ export const BusinessWorkspaceView: React.FC<BusinessWorkspaceViewProps> = ({
         client_id: config.googleClientId,
         callback: (response) => {
           if (response.credential) {
+            setBannerSuccess(null);
             setIdToken(response.credential);
             void loadSessionAndWorkspace(response.credential);
           } else {
@@ -644,6 +664,29 @@ export const BusinessWorkspaceView: React.FC<BusinessWorkspaceViewProps> = ({
     setTrialLoginError(null);
     setSearchQuery('');
     setStatusFilter('ALL');
+  };
+
+  const handleDeleteAccount = async () => {
+    if (!sessionInfo || isTrialReadOnly || deletingAccount) return;
+    if (!window.confirm(`Permanently delete the LedgerLikho account for ${sessionInfo.user.email} and leave all its workspaces?`)) return;
+    setDeletingAccount(true);
+    setBannerError(null);
+    try {
+      const response = await businessFetch('/api/business/me', {
+        method: 'DELETE',
+        body: { confirmAccountId: sessionInfo.user.id },
+      });
+      if (!response.ok) {
+        const result = await response.json();
+        throw new Error(result.error || 'Could not delete your account.');
+      }
+      window.google?.accounts?.id?.disableAutoSelect?.();
+      // Discard credentials, open documents, form drafts and pending workspace requests together.
+      onAccountDeleted();
+    } catch (err) {
+      setBannerError(err instanceof Error ? err.message : 'Could not delete your account.');
+      setDeletingAccount(false);
+    }
   };
 
   const handleCreateCompany = async (event: React.FormEvent) => {
@@ -961,6 +1004,7 @@ export const BusinessWorkspaceView: React.FC<BusinessWorkspaceViewProps> = ({
   if (!isAuthenticated) {
     return (
       <div className="space-y-6">
+        {bannerSuccess && <p role="status" className="rounded-xl bg-emerald-50 p-4 text-sm text-emerald-800">{bannerSuccess}</p>}
         <section className="border border-slate-200/90 rounded-2xl bg-white p-6 sm:p-8 space-y-6">
           <div className="flex items-start gap-3.5">
             <div className="w-11 h-11 rounded-xl bg-[#EEF2FF] border border-[#C7D2FE] text-[#4338CA] flex items-center justify-center shrink-0">
@@ -1184,6 +1228,24 @@ export const BusinessWorkspaceView: React.FC<BusinessWorkspaceViewProps> = ({
     );
   }
 
+  const profilePanel = sessionInfo && !isTrialReadOnly && (
+    <section aria-label="My Profile" className="max-w-2xl rounded-2xl border border-slate-200 bg-white p-6 space-y-5">
+      <div>
+        <h2 className="text-lg font-bold text-slate-900">My Profile</h2>
+        <p className="mt-2 font-semibold">{sessionInfo.user.displayName}</p>
+        <p className="text-sm text-slate-600">{sessionInfo.user.email}</p>
+      </div>
+      <div className="space-y-3 border-t border-slate-200 pt-4">
+        <p className="text-sm text-slate-700">Deleting your account removes your profile and access to every company. Signing in again with this email creates a fresh profile.</p>
+        <p className="text-sm text-slate-600">Company invoices, books and audit history stay in their workspaces. If you are the last owner or admin, invite another admin first so someone can manage access.</p>
+        <button type="button" disabled={deletingAccount} onClick={() => void handleDeleteAccount()}
+          className="inline-flex min-h-[40px] items-center gap-2 rounded-xl border border-red-300 px-4 text-sm font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50">
+          <Trash2 className="w-4 h-4" />{deletingAccount ? 'Deleting account…' : 'Delete account'}
+        </button>
+      </div>
+    </section>
+  );
+
   return (
     <div className="space-y-6">
       <input
@@ -1387,6 +1449,7 @@ export const BusinessWorkspaceView: React.FC<BusinessWorkspaceViewProps> = ({
       )}
 
       {/* Loading state while fetching authenticated workspace */}
+      {!loadingWorkspace && !workspace && profilePanel}
       {loadingWorkspace && !workspace && (
         <section className="border border-slate-200/90 rounded-2xl bg-white p-8 flex items-center justify-center gap-3 text-sm text-slate-600">
           <Loader2 className="w-4 h-4 animate-spin text-[#4338CA]" />
@@ -1440,6 +1503,7 @@ export const BusinessWorkspaceView: React.FC<BusinessWorkspaceViewProps> = ({
                     Icon: FileSpreadsheet,
                   },
                   { id: 'audit', label: `Team & Audit (${workspace.auditHistory.length})`, Icon: History },
+                  ...(!isTrialReadOnly ? [{ id: 'profile', label: 'My Profile', Icon: UserRound } as const] : []),
                 ] as const
               ).map(({ id, label, Icon }) => (
                 <button
@@ -1470,6 +1534,7 @@ export const BusinessWorkspaceView: React.FC<BusinessWorkspaceViewProps> = ({
           </div>
 
           {/* SUB-TAB 1: Invoices Queue, Search & Filter, Original PDF & Clickable Evidence */}
+          {subTab === 'profile' && profilePanel}
           {subTab === 'invoices' && (
             <div className="space-y-6">
               {/* Opening Spotlight: Same-Supplier ₹23,600 Comparison Pair (Held vs Ready) */}
@@ -1680,7 +1745,7 @@ export const BusinessWorkspaceView: React.FC<BusinessWorkspaceViewProps> = ({
                                 ? formatIndianRupeesFromPaise(inv.latestInvestigation.invoiceTotalPaise)
                                 : 'Total pending'}
                               {' · Uploaded by '}
-                              {inv.uploadedByName || inv.uploadedByEmail || 'Teammate'}
+                              {inv.uploadedByName || inv.uploadedByEmail || (inv.uploadedByUserId ? 'Teammate' : 'Deleted account')}
                               {activeDecision
                                 ? ` · ${activeDecision.actionLabel} by ${activeDecision.decidedByName}`
                                 : ''}

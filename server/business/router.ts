@@ -29,6 +29,7 @@ import {
   commitCompanyCsvImport,
   createCompanyForUser,
   createTrialSession,
+  deleteBusinessAccount,
   deleteCompanyInvoice,
   findActiveTrialSessionByTokenHash,
   getCompanyInvoiceById,
@@ -510,6 +511,20 @@ export function createBusinessRouter(deps: BusinessRouterDeps): express.Router {
 
     res.setHeader('Cache-Control', 'no-store');
     res.json(payload);
+  });
+
+  router.delete('/me', requireBusinessAuth, requireWritableCompanyMember, async (req: BusinessAuthRequest, res: Response) => {
+    const user = req.authUser!;
+    if (req.body?.confirmAccountId !== user.id) {
+      res.status(409).json({ error: 'Your account has changed. Sign in again before deleting it.' });
+      return;
+    }
+    try {
+      await deleteBusinessAccount(deps.db, user);
+      res.json({ deleted: true });
+    } catch (err) {
+      await handleRouteError(res, err);
+    }
   });
 
   router.post(

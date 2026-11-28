@@ -106,7 +106,7 @@ export async function upsertGoogleUserAndResolveCompanies(
       id: string;
       email: string;
       display_name: string;
-    }>('SELECT id, email, display_name FROM business_users WHERE google_sub = $1', [
+    }>('SELECT id, email, display_name FROM business_users WHERE google_sub = $1 FOR UPDATE', [
       identity.googleSub,
     ]);
 
@@ -190,6 +190,15 @@ export async function upsertGoogleUserAndResolveCompanies(
         isTrial: Boolean(r.is_trial),
       })),
     };
+  });
+}
+
+export async function deleteBusinessAccount(db: BusinessDatabase, user: BusinessUserProfile) {
+  await db.transaction(async (tx) => {
+    const deleted = await tx.query('DELETE FROM business_users WHERE id = $1 RETURNING id', [user.id]);
+    if (deleted.rows.length) {
+      await tx.query('DELETE FROM company_invitations WHERE email = $1', [user.email]);
+    }
   });
 }
 
@@ -579,7 +588,7 @@ function mapDecisionRow(row: Record<string, unknown>): BusinessApprovalDecisionR
     action: String(row.action) as HumanDecisionAction,
     actionLabel: String(row.action_label),
     reason: row.reason ? String(row.reason) : null,
-    decidedByUserId: String(row.decided_by_user_id),
+    decidedByUserId: row.decided_by_user_id == null ? null : String(row.decided_by_user_id),
     decidedByEmail: String(row.decided_by_email),
     decidedByName: String(row.decided_by_name),
     decidedAt: toIsoString(row.decided_at),
@@ -609,7 +618,7 @@ function mapInvoiceRow(
     mimeType: String(row.mime_type),
     byteSize: Number(row.byte_size),
     sha256Digest: String(row.sha256_digest),
-    uploadedByUserId: String(row.uploaded_by_user_id),
+    uploadedByUserId: row.uploaded_by_user_id == null ? null : String(row.uploaded_by_user_id),
     uploadedByName: row.uploaded_by_name ? String(row.uploaded_by_name) : undefined,
     uploadedByEmail: row.uploaded_by_email ? String(row.uploaded_by_email) : undefined,
     uploadedAt: toIsoString(row.uploaded_at),
@@ -656,7 +665,7 @@ export async function listCompanyInvoices(
   const invoicesRes = await db.query(
     `SELECT i.*, u.display_name AS uploaded_by_name, u.email AS uploaded_by_email
      FROM business_invoices i
-     INNER JOIN business_users u ON u.id = i.uploaded_by_user_id
+     LEFT JOIN business_users u ON u.id = i.uploaded_by_user_id
      WHERE i.company_id = $1
      ORDER BY i.uploaded_at DESC`,
     [companyId]
@@ -690,7 +699,7 @@ export async function getCompanyInvoiceById(
   const invoiceRes = await db.query(
     `SELECT i.*, u.display_name AS uploaded_by_name, u.email AS uploaded_by_email
      FROM business_invoices i
-     INNER JOIN business_users u ON u.id = i.uploaded_by_user_id
+     LEFT JOIN business_users u ON u.id = i.uploaded_by_user_id
      WHERE i.id = $1 AND i.company_id = $2`,
     [invoiceId, companyId]
   );

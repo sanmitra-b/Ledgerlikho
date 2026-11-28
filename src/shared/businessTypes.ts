@@ -83,7 +83,7 @@ export interface BusinessApprovalDecisionRecord {
   action: HumanDecisionAction;
   actionLabel: string;
   reason: string | null;
-  decidedByUserId: string;
+  decidedByUserId: string | null;
   decidedByEmail: string;
   decidedByName: string;
   decidedAt: string;
@@ -104,7 +104,7 @@ export interface BusinessInvoiceRecord {
   mimeType: string;
   byteSize: number;
   sha256Digest: string;
-  uploadedByUserId: string;
+  uploadedByUserId: string | null;
   uploadedByName?: string;
   uploadedByEmail?: string;
   uploadedAt: string;

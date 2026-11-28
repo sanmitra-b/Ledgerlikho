@@ -923,6 +923,12 @@ async function runTests() {
 
     // 13. Trial session expiry & explicit sign-out invalidation + real Google Owner member mutation still works
     {
+      const trialDeletion = await apiJson<{ code: string }>(srv.baseUrl, '/api/business/me', {
+        method: 'DELETE', cookie: trialCookie, body: { confirmAccountId: 'TRIAL-VIEWER' },
+      });
+      assert.equal(trialDeletion.status, 403);
+      assert.equal(trialDeletion.data.code, 'READ_ONLY_TRIAL');
+
       // Sign out immediately revokes session
       const logoutRes = await apiJson<{ signedOut: boolean }>(
         srv.baseUrl,
@@ -995,7 +1001,29 @@ async function runTests() {
       console.log('✓ Trial Lifecycle & Google Continuity 13: Trial sign-out, session expiry (401), and real Google member bank-edit/delete workflow verified');
     }
 
-    console.log('ALL 13 PRIVATE BUSINESS & READ-ONLY TRIAL WORKSPACE SUITES PASSED.');
+    // 14. Account deletion leaves shared records accessible and reusing an email starts onboarding.
+    const mePath = '/api/business/me';
+    const alice = { token: 'token-alice-company-a' };
+    const bob = { token: 'token-bob-company-a' };
+    const previous = await apiJson<BusinessSessionInfo>(srv.baseUrl, mePath, alice);
+    const confirmation = { method: 'DELETE', body: { confirmAccountId: previous.data.user.id } };
+    const wrongUser = await apiJson(srv.baseUrl, mePath, { ...bob, ...confirmation });
+    assert.equal(wrongUser.status, 409);
+    const before = await apiJson<BusinessWorkspaceOverview>(srv.baseUrl, '/api/business/workspace', bob);
+    assert.equal(before.status, 200);
+    const deleted = await apiJson(srv.baseUrl, mePath, { ...alice, ...confirmation });
+    assert.equal(deleted.status, 200);
+    const after = await apiJson<BusinessWorkspaceOverview>(srv.baseUrl, '/api/business/workspace', bob);
+    assert.equal(after.status, 200);
+    assert.deepEqual(after.data.invoices.map(i => i.id), before.data.invoices.map(i => i.id));
+    assert.equal(after.data.auditHistory.length, before.data.auditHistory.length);
+    const fresh = await apiJson<BusinessSessionInfo>(srv.baseUrl, mePath, alice);
+    assert.equal(fresh.status, 200);
+    assert.notEqual(fresh.data.user.id, previous.data.user.id);
+    assert.deepEqual(fresh.data.companies, []);
+    assert.equal(fresh.data.activeCompany, null);
+    assert.equal((await apiJson(srv.baseUrl, mePath, { ...alice, ...confirmation })).status, 409);
+    console.log('ALL 14 PRIVATE BUSINESS & READ-ONLY TRIAL WORKSPACE SUITES PASSED.');
   } finally {
     await srv.close();
     fs.rmSync(tempRoot, { recursive: true, force: true });
