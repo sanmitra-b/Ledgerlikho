@@ -151,7 +151,7 @@ export default function App() {
     DEFAULT_SESSION_MUTATIONS
   );
   const [togglingMutationKey, setTogglingMutationKey] = useState<SessionMutationKey | null>(null);
-  const [, setConfiguredModel] = useState<string>('gemini-4-hydrogen');
+  const [, setConfiguredModel] = useState<string>('gemini-4-neon');
 
   const syncHistoryPath = (nextTop: TopSection, nextSub: DemoSubTab) => {
     if (typeof window === 'undefined') return;

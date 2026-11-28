@@ -1148,7 +1148,7 @@ export async function commitCompanyCsvImport(params: {
         books,
         sourceFileName: inv.original_file_name,
         sourceMimeType: inv.mime_type,
-        modelUsed: inv.model_used || 'gemini-4-hydrogen',
+        modelUsed: inv.model_used || 'gemini-4-neon',
         geminiLatencyMs: Number(inv.gemini_latency_ms ?? 0),
         totalLatencyMs: Date.now() - started,
       });

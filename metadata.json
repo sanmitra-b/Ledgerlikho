@@ -1,6 +1,0 @@
-{
-  "name": "Ledgerly",
-  "description": "Evidence-backed supplier invoice and payment batch review for small Indian businesses, combining multimodal Gemini document reading with deterministic paise-level ledger verification.",
-  "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
-}

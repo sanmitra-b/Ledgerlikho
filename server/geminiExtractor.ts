@@ -13,7 +13,7 @@ export class GeminiServiceError extends Error {
   }
 }
 
-const DEFAULT_GEMINI_MODEL = 'gemini-4-hydrogen';
+const DEFAULT_GEMINI_MODEL = 'gemini-4-neon';
 
 function resolveConfiguredModel(): string {
   const configured = (process.env.GEMINI_MODEL || '').trim();
