@@ -1,95 +1,101 @@
-# Ledgerly — Supplier Payment Batch Review
+# LedgerLikho — Verify Every Supplier Invoice Before Money Leaves Your Bank
 
-Ledgerly helps a small Indian business decide **“Should Asha include this invoice in Friday’s payment batch?”** Built for **Asha Rao**, Senior Bookkeeper at fictional Bengaluru packaging manufacturer **Kaveri Cartons & Packaging Pvt. Ltd.**, Ledgerly pairs live server-side **Gemini multimodal document extraction** (`@google/genai`) with a **unified integer-paise reconciliation engine** and a non-destructive human audit trail.
-
----
-
-## Architecture & Trust Boundaries
-
-```text
-Browser (React 19 + Tailwind CSS)
-  │  • Judge Demo Landing Bench (5 numbered rubric scenarios, Run all 5 live, Cases 2–5 toggles)
-  │  • Neutral Payment Review Queue (shows ONLY Supplier, Invoice ID, and Amount) + Upload (PDF/PNG/JPEG)
-  │  • Bundled sample PDFs and fresh uploads use the exact same /api/investigate payload path
-  ▼
-Express Server (server.ts — binds 0.0.0.0:$PORT for Google Cloud Run)
-  │  • Ephemeral in-memory upload handling (<= 5 MB, PDF/PNG/JPEG magic-byte check, IP rate limit)
-  │  • Session-isolated ledger mutations (X-Ledgerly-Session-Id for Cases 2–5 evidence toggles)
-  │  • Live server-side @google/genai call (GEMINI_API_KEY + configurable GEMINI_MODEL)
-  ▼
-Unified Reconciliation Engine (server/reconcileEngine.ts — Integer Paise, Zero Filename Branching)
-  │  • Evaluates Supplier Master -> PO Contract Rate -> Warehouse GRN Inspection & Pool
-  │  • Deduplicates partial-shipment receipt allocations & verifies beneficiary bank destination
-  │  • Precedence: Proven Hold > Missing Required Evidence > Ready for Approval
-  ▼
-Decision-First Workspace + Device-Local Human Audit Log ("Saved on this device" + Superseded history)
-```
-
-### 1. Which Inputs Gemini Reads (Untrusted External Claims)
-- The backend sends the uploaded PDF, PNG, or JPEG bytes to Gemini with a strict structured `responseSchema`.
-- Gemini extracts nullable fields (`supplier`, `invoiceNumber`, `invoiceDate`, `poReference`, `deliveryReference`, `item`, `unitOfMeasure`, `quantity`, `unitPrice`, `subtotal`, `tax`, `invoiceTotal`, `currency`, `beneficiaryBankName`, `beneficiaryAccountNumber`, `beneficiaryIfsc`) and short verbatim text snippets.
-- Document text is treated strictly as untrusted business data. Bank account numbers are masked immediately on the server except for the trailing four digits (`•••• 6621`). An invoice can never authorize its own bank-account change or warehouse acceptance.
-
-### 2. Which Records Ledgerly Trusts (Company Ground Truth)
-- **Approved Supplier Master**: Verified supplier GSTIN, approved masked bank account (`•••• 8842`), IFSC, and independent callback contact (`Rajesh Nair · +91-80-2839-4410`).
-- **Independently Verified Bank Changes**: Explicit out-of-band bank change authorizations (seeded empty in baseline books).
-- **Purchase Orders (`PO-7001`, `PO-7004`, `PO-7008`, `PO-7012`)**: Contracted quantities, unit rates in integer paise, and GST rates.
-- **Warehouse Receipts & QA Inspections (`GRN-118`, `GRN-126`, `GRN-209`, `GRN-312`, `GRN-401`, `GRN-405`)**: Govern physical goods acceptance vs rejection. A GST purchase-register entry (`REC-GST-312`) proves only that an invoice was reported for tax—payable acceptance comes strictly from the warehouse GRN.
-- **Prior Posted Invoices, Standalone Payment Allocations & Bank Settlements**: Track consumed receipt quantities across partial shipments (`MP/041`, `NKP-104`) and link paid invoices via standalone allocation `REC-ALLOC-731` to settled transfer `UTR-731`.
-
-### 3. How Ledgerly Calculates a Verdict
-- Every upload runs through one unified function (`reconcileExtractedInvoice`) in **integer paise** (`₹1 = 100 paise`) with zero branching on sample ID or filename.
-- Receipt pools deduplicate `GRN` allocations per `(invoiceRecordId, grnNumber)` so partial shipments cannot be double-counted.
-- **Strict Precedence**:
-  1. **Proven Hold** (`HOLD_DUPLICATE_PAID`, `HOLD_WAREHOUSE_REJECTED`, `HOLD_OVERBILLING`, `HOLD_PRICE_MISMATCH`, `HOLD_UNVERIFIED_BANK_CHANGE`) overrides missing unrelated evidence.
-  2. **Missing Required Evidence** (`NEEDS_EVIDENCE`) blocks Ready without accusing the supplier of fraud.
-  3. **Ready for Asha’s Approval** (`READY_FOR_PAYMENT_BATCH`) requires every applicable check to pass.
-
-### 4. Where Asha Approves
-- Asha records **Approve hold**, **Approve for payment batch**, or **Override recommendation** (requiring a written audit reason).
-- System recommendations and human decisions are stored separately in local audit history (`Saved on this device`).
-- If session evidence changes (such as removing `GRN-126` on `MP-043`), any earlier decision on that invoice is preserved in history and marked **Superseded**.
+**LedgerLikho** helps small and mid-sized Indian businesses review supplier invoices before Friday’s payment batch goes out. It pairs **Gemini multimodal document extraction** (`@google/genai`) with **deterministic integer-paise ledger verification** so AI reads the paperwork while your company books remain the single source of truth.
 
 ---
 
-## Five Accounts-Payable Cases Included
+## What LedgerLikho Catches
 
-| Invoice ID | Supplier | Amount | Baseline Outcome |
+- **Duplicate payouts under tweaked invoice numbers** — Traces delivery slips, warehouse GRNs, and prior UTR settlements even when a supplier resubmits a bill with slightly different formatting.
+- **Unverified supplier bank-account changes** — Masks account numbers to the last 4 digits (`•••• 6621`) and holds payout unless an independently verified callback record approves the new account.
+- **Billing for warehouse-rejected stock** — Distinguishes supplier delivery slips and GSTR-2B filings from your own warehouse QA acceptance receipts (GRNs).
+- **Cumulative partial-shipment overbilling** — Tracks accepted cartons across multiple partial GRNs minus previously billed quantities in exact integer paise (`₹1 = 100 paise`).
+- **Missing paperwork (without guessing fraud)** — Flags `Needs evidence` and tells your team exactly which record is missing before money leaves the bank.
+
+---
+
+## How It Works
+
+1. **Upload Any Supplier Bill** — Drop a PDF, scan, or phone photo. Gemini extracts vendor details, invoice numbers, PO/delivery references, quantities, GST, totals, and remit-to bank instructions into structured JSON with verbatim evidence snippets.
+2. **Verify Against Your Books** — Deterministic server-side rules (`server/reconcileEngine.ts`) cross-check the extracted invoice against your approved Supplier Master, Purchase Orders, Warehouse GRNs, verified bank changes, and prior UTR settlements.
+3. **Clear Recommendation With Strict Precedence** — Proven holds override missing unrelated paperwork; missing required proof blocks payout; an invoice is marked **Ready** only when every check passes.
+4. **Human Approval & Audit Trail** — Reviewers record **Approve hold**, **Approve for payment batch**, or **Override recommendation** (with a mandatory reason). If underlying GRNs or bank records change later, earlier approvals are automatically marked **Superseded**.
+
+---
+
+## Two Ways to Use LedgerLikho
+
+### 1. Interactive Case Study (Public Demo)
+Explore **Kaveri Cartons & Packaging, Bengaluru** through Senior Bookkeeper **Asha Rao’s** Friday payment review across five realistic supplier invoices (plus live "what-if" book toggles):
+
+| Invoice | Supplier | Amount | Baseline Outcome |
 | :--- | :--- | ---: | :--- |
-| `MP-041` | Meera Paper Co. | `₹23,600` | **Hold ₹23,600. This delivery was already paid.** (`GRN-118` consumed by `MP/041` -> `REC-ALLOC-731` -> `UTR-731`) |
-| `BST-209` | Bharat Strapping & Tapes | `₹48,380` | **Hold ₹48,380. Supplier bank change needs verification.** (Goods pass; invoice asks for `•••• 6621` vs master `•••• 8842`) |
-| `DIC-312` | Deccan Inks & Coatings | `₹35,400` | **Hold ₹35,400. The warehouse rejected all 150 units.** (`DC-312` delivered 150, `REC-GST-312` filed, `GRN-312` rejected 150 / accepted 0) |
-| `NKP-108` | Nandi Kraft & Partitions | `₹9,440` | **Hold ₹9,440** (`₹4,720` in dispute: `80 accepted − 60 already billed = 20 available; 40 billed now − 20 available = 20 unsupported`) |
-| `MP-043` | Meera Paper Co. | `₹23,600` | **Ready for Asha’s approval — ₹23,600.** (Genuine second delivery `DC-126` / `GRN-126` on `PO-7001`; includes session `GRN-126` toggle) |
+| `MP-041` | Meera Paper Co. | ₹23,600 | **Hold — already paid** (`GRN-118` already settled via `MP/041` → `UTR-731`) |
+| `BST-209` | Bharat Strapping & Tapes | ₹48,380 | **Hold — unverified bank change** (invoice asks for `•••• 6621` vs approved `•••• 8842`) |
+| `DIC-312` | Deccan Inks & Coatings | ₹35,400 | **Hold — warehouse rejected** (150 delivered on `DC-312`, 0 accepted on `GRN-312`) |
+| `NKP-108` | Nandi Kraft & Partitions | ₹9,440 | **Hold — overbilled by ₹4,720** (20 cartons left available; 40 billed now) |
+| `MP-043` | Meera Paper Co. | ₹23,600 | **Ready for approval** (genuine second delivery `GRN-126` on `PO-7001`) |
 
-*(Additional preserved edge tests in the Test Invoices tab: `MP-042` missing receipt and `SKP-882` unknown supplier.)*
+*(Additional edge cases in the **Test Invoices** tab: `MP-042` missing receipt and `SKP-882` unknown supplier.)*
 
----
-
-## Local Run & Automated Tests
-
-```bash
-npm install
-cp .env.example .env   # Configure GEMINI_API_KEY
-npm test               # Run deterministic 5-case & evidence-mutation rule tests
-npm run dev            # Start full-stack server on http://localhost:3000
-```
+### 2. Private Business Workspace
+For finance teams reviewing real supplier bills:
+- **Invite-only Google Sign-In** with strict per-company isolation and server-verified ID tokens.
+- **Guided CSV Book Import** for Suppliers, Purchase Orders, Warehouse GRNs, and prior payments with pre-save validation.
+- **Private Invoice Storage & Shared Audit Trail** backed by Cloud SQL for PostgreSQL and a private Google Cloud Storage bucket.
+- **Optional Read-Only Trial Workspace** for safe stakeholder walkthroughs without exposing production company data.
 
 ---
 
-## Deploying an Updated Revision to Google Cloud Run
+## Google Cloud & AI Stack
 
-### Option A — Deploy directly from Google AI Studio
-1. Confirm `GEMINI_API_KEY` is attached in **Settings > Secrets** (never exposed to browser code).
-2. Click **Deploy to Cloud Run** in Google AI Studio and select the existing Cloud Run service to roll out a new revision with **Allow unauthenticated invocations** enabled.
+| Stage | Google Product | Role in LedgerLikho |
+| :--- | :--- | :--- |
+| **Build** | Google AI Studio | Early prototype, prompt and schema design |
+| **Read** | Gemini API (Gemini 4 Hydrogen) | Invoice PDF or image to structured JSON |
+| **Sign in** | Google Identity Services | Invite-only company sign-in, verified on the server |
+| **Store** | Cloud SQL for PostgreSQL, Cloud Storage | Company books, audit history, and private invoice files |
+| **Protect** | Secret Manager, Cloud IAM | No keys in code; narrowly scoped service account |
+| **Ship** | Cloud Build, Artifact Registry, Cloud Run | Container build and hosting in Mumbai (`asia-south1`) |
 
-### Option B — Deploy an updated revision via Google Cloud CLI
+---
+
+## Local Development
+
+### Prerequisites
+- **Node.js 22+** (or **Bun 1.4+**)
+- A **Gemini API key** (`GEMINI_API_KEY`)
+
+### Quick Start
 ```bash
-gcloud run deploy ledgerly \
-  --source . \
-  --region asia-east1 \
-  --allow-unauthenticated \
-  --set-secrets GEMINI_API_KEY=GEMINI_API_KEY:latest \
-  --set-env-vars GEMINI_MODEL=gemini-4-hydrogen
+# 1. Install dependencies (Docker/CI uses bun.lock; npm also works with --legacy-peer-deps)
+bun install
+# or: npm install --legacy-peer-deps
+
+# 2. Configure local environment variables
+cp .env.example .env
+# Set GEMINI_API_KEY in .env (for local demo mode, no Cloud SQL setup is needed—embedded PGlite is used automatically)
+
+# 3. Start the full-stack dev server on http://localhost:3000
+npm run dev
 ```
-Cloud Run executes `npm run build` and starts `NODE_ENV=production node server.ts` listening on `0.0.0.0:$PORT`. Verify the live revision via `GET /api/health`.
+
+### Useful Scripts
+| Command | Purpose |
+| :--- | :--- |
+| `npm run dev` | Start Express + Vite dev server on `http://localhost:3000` |
+| `npm test` | Run reconciliation engine and business workspace automated tests |
+| `npm run lint` | Run TypeScript type-checking (`tsc --noEmit`) |
+| `npm run build` | Build the production client bundle into `dist/` |
+| `npm run db:migrate` | Apply pending SQL migrations in `migrations/` |
+| `npm run business:hash-trial-password` | Generate a salted `scrypt$` hash for the optional read-only trial login |
+| `npm run business:seed-trial` | Idempotently seed the read-only trial company workspace |
+
+---
+
+## Production Deployment (Google Cloud Run)
+
+LedgerLikho ships as a container via [Dockerfile](./Dockerfile) (`bun install --frozen-lockfile` → `npm run build` → `node server.ts` on `0.0.0.0:$PORT`) in **Mumbai (`asia-south1`)** with Cloud SQL for PostgreSQL, private Cloud Storage, and Secret Manager.
+
+- Full step-by-step infrastructure, IAM, secret, and migration instructions are documented in [docs/CLOUD_RUN_SETUP.md](./docs/CLOUD_RUN_SETUP.md).
+- After deploying, verify the live revision with `GET /api/health`.
