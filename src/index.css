@@ -1,0 +1,69 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Public Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-treasury-canvas: #f6f8fb;
+  --color-treasury-surface: #ffffff;
+  --color-treasury-subtle: #f1f4f9;
+  --color-treasury-border: #e2e8f0;
+  --color-treasury-ink: #111827;
+  --color-treasury-muted: #4b5563;
+  --color-brand: #4338ca;
+  --color-brand-hover: #3730a3;
+  --color-brand-tint: #eef2ff;
+  --color-brand-border: #c7d2fe;
+}
+
+:root {
+  --canvas: #f6f8fb;
+  --surface: #ffffff;
+  --surface-subtle: #f1f4f9;
+  --border-hairline: #e2e8f0;
+  --ink: #111827;
+  --ink-muted: #4b5563;
+  --primary: #4338ca;
+  --primary-hover: #3730a3;
+  --primary-tint: #eef2ff;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    color: var(--ink);
+    background-color: var(--canvas);
+    scroll-behavior: smooth;
+  }
+
+  h1, h2, h3, h4 {
+    font-family: var(--font-display);
+    text-wrap: balance;
+  }
+
+  button:focus-visible,
+  a:focus-visible,
+  input:focus-visible,
+  textarea:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
