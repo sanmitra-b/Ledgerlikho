@@ -215,14 +215,8 @@ export const AboutView: React.FC<AboutViewProps> = ({ onNavigateTab }) => {
               Verify Every Supplier Invoice Before Money Leaves Your Bank.
             </h2>
             <p className="text-sm sm:text-base text-slate-600 leading-relaxed">
-              LedgerLikho reads incoming supplier invoices with AI and verifies them against your POs, warehouse GRNs, past payments, and trusted bank records in exact rupee—catching duplicate payouts, bank swaps, and overbilling before Friday’s payment batch goes out.
+              LedgerLikho reads incoming supplier invoices with AI and verifies them against your POs, warehouse GRNs, past payments, and trusted bank records to the exact rupee; catching duplicate payouts, bank swaps, and overbilling before Friday’s payment batch goes out.
             </p>
-            <div className="pt-1">
-              <div className="rounded-xl border border-[#C7D2FE]/80 bg-[#EEF2FF]/60 px-3.5 py-2.5 text-xs sm:text-sm text-slate-700 leading-relaxed">
-                <span className="font-semibold text-[#111827]">Stop Costly Payout Leaks:</span>{' '}
-                Automatically catches duplicate deliveries under tweaked invoice numbers, unverified bank-account changes, warehouse-rejected stock, and partial-shipment overbilling.
-              </div>
-            </div>
           </div>
 
           <div className="lg:col-span-5 bg-[#F6F8FB] border-t lg:border-t-0 lg:border-l border-slate-200/80 min-h-[190px] flex items-center justify-center">
