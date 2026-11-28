@@ -93,7 +93,7 @@ npm run business:seed-trial
 See `.env.example` for the complete list:
 
 - `GEMINI_API_KEY` — Server-side API key for Google's Frontier Models (`@google/genai`).
-- `GEMINI_MODEL` — Model alias (defaults to `gemini-4-neon`).
+- `GEMINI_MODEL` — Model alias (defaults to `gemini-4-hydrogen`).
 - `GOOGLE_OAUTH_CLIENT_ID` — Google OAuth 2.0 Web Client ID used by `google-auth-library` on the server to verify `Authorization: Bearer <id_token>`.
 - `VITE_GOOGLE_CLIENT_ID` — Same Google OAuth 2.0 Web Client ID exposed to the browser GIS sign-in button (public client ID, not a secret).
 - `SQL_HOST` — Cloud SQL Unix socket path (`/cloudsql/PROJECT:REGION:INSTANCE`) or PostgreSQL host.

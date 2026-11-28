@@ -90,6 +90,6 @@ gcloud run deploy ledgerly \
   --region asia-east1 \
   --allow-unauthenticated \
   --set-secrets GEMINI_API_KEY=GEMINI_API_KEY:latest \
-  --set-env-vars GEMINI_MODEL=gemini-4-neon
+  --set-env-vars GEMINI_MODEL=gemini-4-hydrogen
 ```
 Cloud Run executes `npm run build` and starts `NODE_ENV=production node server.ts` listening on `0.0.0.0:$PORT`. Verify the live revision via `GET /api/health`.

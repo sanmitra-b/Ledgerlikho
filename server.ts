@@ -245,7 +245,7 @@ function runReconcileFromContext(
         : 'Invoice.pdf',
     sourceMimeType:
       typeof ctx.sourceMimeType === 'string' ? ctx.sourceMimeType : 'application/pdf',
-    modelUsed: typeof ctx.modelUsed === 'string' ? ctx.modelUsed : 'gemini-4-neon',
+    modelUsed: typeof ctx.modelUsed === 'string' ? ctx.modelUsed : 'gemini-4-hydrogen',
     geminiLatencyMs: typeof ctx.geminiLatencyMs === 'number' ? ctx.geminiLatencyMs : 0,
     totalLatencyMs: Date.now() - started,
   });
@@ -416,7 +416,7 @@ async function startServer() {
     res.json({
       status: 'ok',
       service: 'ledgerly',
-      configuredModel: (process.env.GEMINI_MODEL || '').trim() || 'gemini-4-neon',
+      configuredModel: (process.env.GEMINI_MODEL || '').trim() || 'gemini-4-hydrogen',
       geminiKeyConfigured: hasApiKey,
       maxUploadBytes: MAX_UPLOAD_BYTES,
       publicAccess: true,

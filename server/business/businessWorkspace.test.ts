@@ -216,7 +216,7 @@ async function runTests() {
     }
     return {
       extracted: nextExtractedPayload,
-      modelUsed: 'gemini-4-neon',
+      modelUsed: 'gemini-4-hydrogen',
       geminiLatencyMs: 42,
     };
   };

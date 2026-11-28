@@ -524,7 +524,7 @@ export async function seedTrialCompany(params: {
       books,
       sourceFileName: samplePdf.fileName,
       sourceMimeType: 'application/pdf',
-      modelUsed: 'gemini-4-neon',
+      modelUsed: 'gemini-4-hydrogen',
       geminiLatencyMs: 0,
       totalLatencyMs: 0,
     });
@@ -537,7 +537,7 @@ export async function seedTrialCompany(params: {
            model_used, gemini_latency_ms, extracted_json, evidence_snippets_json,
            latest_investigation_version, latest_evidence_fingerprint, latest_investigation_json, updated_at)
          VALUES ($1, $2, $3, $4, $5, 'application/pdf', $6, $7, $8, $9, 'COMPLETED', 1,
-                 'gemini-4-neon', 0, $10::jsonb, $11::jsonb, 1, $12, $13::jsonb, $9)
+                 'gemini-4-hydrogen', 0, $10::jsonb, $11::jsonb, 1, $12, $13::jsonb, $9)
          ON CONFLICT (id) DO NOTHING`,
         [
           spec.id,
