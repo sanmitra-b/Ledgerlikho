@@ -7,4 +7,5 @@ coverage/
 .env*
 !.env.example
 .ledgerly-data/
+cloud-sql-proxy.exe
 
